@@ -393,7 +393,39 @@ aurelle-project/
 
 ---
 
-## 14. How To Prompt Any Future AI Agent
+## 14. Customer Authentication & Royal Account Vault System
+
+- **Architecture**: Zero-password luxury customer authentication powered by **WhatsApp Mobile OTP**, HMAC-SHA256 signed session JWTs, and Cloud Firestore user data persistence (`customers` collection).
+- **Customer Auth & Data Engine ([`src/server/customer.ts`](file:///d:/PROJECTS/aurelle-project/src/server/customer.ts))**:
+  - `createCustomerAuthToken` / `verifyCustomerAuthToken`: Issues cryptographically signed, tamper-proof session tokens valid for 30 days using Web Crypto HMAC SHA-256.
+  - `getCustomerProfile` / `saveOrUpdateCustomerProfile`: Persists comprehensive customer records in Firestore (`cust_${mobile}`), including Full Name, Email, Address, Saved Addresses array, Birthday/Anniversary dates, and WhatsApp verification badges.
+  - `saveCustomerAddress` / `deleteCustomerAddress`: Multi-address management (Home, Office, Residence) with 1-click default destination switching.
+  - `getCustomerOrders`: Automatically links past orders matching the verified mobile number or customer ID, sorted by recency.
+- **Dedicated Luxury Login Page ([`src/routes/login.tsx`](file:///d:/PROJECTS/aurelle-project/src/routes/login.tsx))**:
+  - Accessible via `/login` (supports `redirect` query parameter e.g. `/login?redirect=/checkout`).
+  - High-end editorial layout: Left column features Jaipur royal heritage branding and member benefits (Live tracking, instant OTP, saved treasures). Right column presents an interactive 3-phase flow:
+    1. **Mobile Entry**: 10-digit Indian phone validation (`+91`) with instant WhatsApp OTP dispatch and simulated sandbox test code banner.
+    2. **6-Digit OTP Verification**: 6 individual numeric inputs with auto-advance, backspace navigation, paste support, and 25s resend cooldown.
+    3. **New Patron Profile Setup**: Form for new shoppers to set legal name, email for invoices, and default palatial address.
+- **Customer Portal & Dashboard ([`src/routes/account.tsx`](file:///d:/PROJECTS/aurelle-project/src/routes/account.tsx))**:
+  - Accessible via `/account`. Unauthenticated visitors see an elegant royal sign-in prompt.
+  - Monogram avatar, "Royal Patron" VIP badge, WhatsApp verified check, and Sign Out action.
+  - 4 Interactive Tabs:
+    1. **My Orders**: Complete order history, status pills, pieces breakdown, courier partner & live AWB tracking links, invoice buttons, and order-specific WhatsApp concierge triggers.
+    2. **Profile Details**: Editable contact info, email, and celebratory anniversary/birth dates for royal vouchers.
+    3. **Saved Addresses**: Delivery address cards with default labels and an interactive "Add / Edit Address" modal.
+    4. **Saved Treasures**: Synced customer wishlist with 1-click "Move to Bag" integration.
+- **Global Auth Context ([`src/context/customer-context.tsx`](file:///d:/PROJECTS/aurelle-project/src/context/customer-context.tsx))**:
+  - Persists authenticated session in `localStorage` (`zarika.customer.auth`) with silent background server validation.
+  - Provides `useCustomer()` hook across all client routes and components.
+- **Storefront & Checkout Integration**:
+  - **Header ([`src/components/layout/Header.tsx`](file:///d:/PROJECTS/aurelle-project/src/components/layout/Header.tsx))**: User icon in top navigation indicates login status (green indicator dot for active session) and routes to `/account` or `/login`.
+  - **Mobile Menu ([`src/components/layout/MobileMenu.tsx`](file:///d:/PROJECTS/aurelle-project/src/components/layout/MobileMenu.tsx))**: Displays personalized "My Royal Account" / "Sign In" menu row.
+  - **Checkout ([`src/routes/checkout.tsx`](file:///d:/PROJECTS/aurelle-project/src/routes/checkout.tsx))**: Auto-fills logged-in customer name, mobile, email, and default address; renders a saved address quick-picker chips bar for 1-click address switching.
+
+---
+
+## 15. How To Prompt Any Future AI Agent
 
 When giving this project to another AI agent, you can simply paste this prompt:
 

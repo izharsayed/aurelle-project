@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "@tanstack/react-router";
-import { ChevronDown, Heart, MessageCircle, Search, ShoppingBag } from "lucide-react";
+import { ChevronDown, Heart, MessageCircle, Search, ShoppingBag, User } from "lucide-react";
 import { MobileMenu } from "./MobileMenu";
 import { AnimatedHamburger } from "./AnimatedHamburger";
 import { CategoryDropdown } from "./CategoryDropdown";
 import { Logo } from "@/components/site/Logo";
 import { ThemeToggle } from "@/components/site/ThemeToggle";
 import { useStore } from "@/context/store-context";
+import { useCustomer } from "@/context/customer-context";
 import { cn } from "@/lib/utils";
 
 export interface NavLinkItem {
@@ -24,6 +25,7 @@ export const navLinks: NavLinkItem[] = [
 
 export function Header() {
   const { setSearchOpen, wishlist, cartCount, setCartOpen } = useStore();
+  const { customer, isLoggedIn } = useCustomer();
   const location = useLocation();
   const [compact, setCompact] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -193,6 +195,25 @@ export function Header() {
                 <span className="absolute top-0.5 right-0.5 flex size-4 items-center justify-center rounded-full bg-gold text-[0.55rem] font-bold text-accent-foreground shadow-xs animate-in zoom-in-50">
                   {wishlist.length}
                 </span>
+              )}
+            </Link>
+
+            {/* Customer Account / Sign In */}
+            <Link
+              to={isLoggedIn ? "/account" : "/login"}
+              aria-label={isLoggedIn ? "My Royal Account" : "Sign in to your account"}
+              className={cn(iconClass, "relative")}
+              title={
+                isLoggedIn
+                  ? customer?.fullName
+                    ? `Account (${customer.fullName})`
+                    : "My Account"
+                  : "Sign In"
+              }
+            >
+              <User aria-hidden className="size-4.5" strokeWidth={1.5} />
+              {isLoggedIn && (
+                <span className="absolute top-1 right-1 size-2 rounded-full bg-emerald-500 ring-2 ring-background" />
               )}
             </Link>
 

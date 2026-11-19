@@ -161,13 +161,163 @@ export async function handleApiRoute(request: Request, passedEnv?: any): Promise
       });
     }
 
-    // 12. WhatsApp Auth: Verify OTP
+    // 12. WhatsApp Auth: Verify OTP & Issue Session Token
     if (pathname === "/api/auth/verify-whatsapp-otp" && request.method === "POST") {
       const { verifyWhatsAppOtp } = await import("./whatsapp");
+      const { createCustomerAuthToken, getCustomerProfile, saveOrUpdateCustomerProfile } =
+        await import("./customer");
       const body = await request.json().catch(() => ({}));
       const result = await verifyWhatsAppOtp(body.mobileNumber, body.otp, env);
+
+      if (!result.success || !result.verified) {
+        return new Response(JSON.stringify(result), {
+          status: 400,
+          headers: jsonHeaders,
+        });
+      }
+
+      // Generate secure customer session token
+      const session = await createCustomerAuthToken(body.mobileNumber);
+      let customer = await getCustomerProfile(body.mobileNumber, env);
+      let isNewUser = false;
+
+      if (!customer) {
+        isNewUser = true;
+        customer = await saveOrUpdateCustomerProfile(
+          body.mobileNumber,
+          {
+            phoneVerified: true,
+            verifiedVia: "whatsapp",
+            lastLoginAt: new Date().toISOString(),
+          },
+          env,
+        );
+      } else {
+        // Update last login
+        customer = await saveOrUpdateCustomerProfile(
+          body.mobileNumber,
+          { lastLoginAt: new Date().toISOString() },
+          env,
+        );
+      }
+
+      return new Response(
+        JSON.stringify({
+          success: true,
+          verified: true,
+          message: result.message,
+          token: session.token,
+          expiresAt: session.expiresAt,
+          customer,
+          isNewUser,
+        }),
+        {
+          status: 200,
+          headers: jsonHeaders,
+        },
+      );
+    }
+
+    // 12a. Customer: Get Current Profile
+    if (pathname === "/api/customer/me" && request.method === "GET") {
+      const { getAuthenticatedCustomerMobile, getCustomerProfile } = await import("./customer");
+      const mobile = await getAuthenticatedCustomerMobile(request.headers.get("Authorization"));
+      if (!mobile) {
+        return new Response(JSON.stringify({ error: "Unauthorized. Please sign in." }), {
+          status: 401,
+          headers: jsonHeaders,
+        });
+      }
+
+      const customer = await getCustomerProfile(mobile, env);
+      if (!customer) {
+        return new Response(JSON.stringify({ error: "Customer profile not found." }), {
+          status: 404,
+          headers: jsonHeaders,
+        });
+      }
+
+      return new Response(JSON.stringify({ success: true, customer }), {
+        status: 200,
+        headers: jsonHeaders,
+      });
+    }
+
+    // 12b. Customer: Update Profile
+    if (
+      (pathname === "/api/customer/me" || pathname === "/api/customer/profile") &&
+      (request.method === "PUT" || request.method === "POST")
+    ) {
+      const { getAuthenticatedCustomerMobile, saveOrUpdateCustomerProfile } =
+        await import("./customer");
+      const mobile = await getAuthenticatedCustomerMobile(request.headers.get("Authorization"));
+      if (!mobile) {
+        return new Response(JSON.stringify({ error: "Unauthorized. Please sign in." }), {
+          status: 401,
+          headers: jsonHeaders,
+        });
+      }
+
+      const body = await request.json().catch(() => ({}));
+      const updated = await saveOrUpdateCustomerProfile(mobile, body, env);
+      return new Response(JSON.stringify({ success: true, customer: updated }), {
+        status: 200,
+        headers: jsonHeaders,
+      });
+    }
+
+    // 12c. Customer: Get Orders
+    if (pathname === "/api/customer/orders" && request.method === "GET") {
+      const { getAuthenticatedCustomerMobile, getCustomerOrders } = await import("./customer");
+      const mobile = await getAuthenticatedCustomerMobile(request.headers.get("Authorization"));
+      if (!mobile) {
+        return new Response(JSON.stringify({ error: "Unauthorized. Please sign in." }), {
+          status: 401,
+          headers: jsonHeaders,
+        });
+      }
+
+      const orders = await getCustomerOrders(mobile, env);
+      return new Response(JSON.stringify({ success: true, orders }), {
+        status: 200,
+        headers: jsonHeaders,
+      });
+    }
+
+    // 12d. Customer: Save / Add Address
+    if (pathname === "/api/customer/addresses" && request.method === "POST") {
+      const { getAuthenticatedCustomerMobile, saveCustomerAddress } = await import("./customer");
+      const mobile = await getAuthenticatedCustomerMobile(request.headers.get("Authorization"));
+      if (!mobile) {
+        return new Response(JSON.stringify({ error: "Unauthorized. Please sign in." }), {
+          status: 401,
+          headers: jsonHeaders,
+        });
+      }
+
+      const body = await request.json().catch(() => ({}));
+      const result = await saveCustomerAddress(mobile, body, env);
       return new Response(JSON.stringify(result), {
-        status: result.success ? 200 : 400,
+        status: 200,
+        headers: jsonHeaders,
+      });
+    }
+
+    // 12e. Customer: Delete Address
+    if (pathname.startsWith("/api/customer/addresses/") && request.method === "DELETE") {
+      const addressId = pathname.replace("/api/customer/addresses/", "");
+      const { getAuthenticatedCustomerMobile, deleteCustomerAddress } = await import("./customer");
+      const mobile = await getAuthenticatedCustomerMobile(request.headers.get("Authorization"));
+      if (!mobile) {
+        return new Response(JSON.stringify({ error: "Unauthorized. Please sign in." }), {
+          status: 401,
+          headers: jsonHeaders,
+        });
+      }
+
+      const result = await deleteCustomerAddress(mobile, addressId, env);
+      return new Response(JSON.stringify(result), {
+        status: 200,
         headers: jsonHeaders,
       });
     }

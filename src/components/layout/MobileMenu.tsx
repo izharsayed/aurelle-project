@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { Link, useLocation } from "@tanstack/react-router";
-import { ChevronDown, ChevronRight, Gem, Heart, MessageCircle, Sparkles, X } from "lucide-react";
+import { ChevronDown, ChevronRight, Gem, Heart, MessageCircle, Sparkles, User, X } from "lucide-react";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { categories, occasions } from "@/data/categories";
 import { ThemeToggle } from "@/components/site/ThemeToggle";
 import { useStore } from "@/context/store-context";
+import { useCustomer } from "@/context/customer-context";
 import { cn } from "@/lib/utils";
 
 interface MobileMenuProps {
@@ -15,6 +16,7 @@ interface MobileMenuProps {
 export function MobileMenu({ open, onOpenChange }: MobileMenuProps) {
   const location = useLocation();
   const { wishlist } = useStore();
+  const { customer, isLoggedIn } = useCustomer();
   const [categoriesOpen, setCategoriesOpen] = useState(false);
 
   const close = () => onOpenChange(false);
@@ -219,6 +221,28 @@ export function MobileMenu({ open, onOpenChange }: MobileMenuProps) {
                   )}
                 >
                   <span>Care & FAQ</span>
+                  <ChevronRight className="size-4 text-muted-foreground/40" />
+                </Link>
+              </li>
+
+              {/* Customer Account / Sign In */}
+              <li className="pt-2 border-t border-border/40">
+                <Link
+                  to={isLoggedIn ? "/account" : "/login"}
+                  onClick={close}
+                  className={cn(
+                    "flex items-center justify-between py-2.5 font-serif text-xl tracking-wide transition-colors",
+                    location.pathname === "/account" || location.pathname === "/login"
+                      ? "text-gold font-medium"
+                      : "text-foreground hover:text-gold",
+                  )}
+                >
+                  <div className="flex items-center gap-2.5">
+                    <User className="size-5 text-gold" strokeWidth={1.5} />
+                    <span>
+                      {isLoggedIn ? customer?.fullName || "My Royal Account" : "Sign In / Register"}
+                    </span>
+                  </div>
                   <ChevronRight className="size-4 text-muted-foreground/40" />
                 </Link>
               </li>

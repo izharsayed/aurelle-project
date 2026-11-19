@@ -5,6 +5,7 @@ import {
   Check,
   CheckCircle2,
   Coins,
+  Crown,
   Loader2,
   Lock,
   Percent,
@@ -16,6 +17,7 @@ import {
 } from "lucide-react";
 import { load } from "@cashfreepayments/cashfree-js";
 import { useStore } from "@/context/store-context";
+import { useCustomer } from "@/context/customer-context";
 import { formatPrice } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -74,6 +76,7 @@ const FREE_SHIPPING_THRESHOLD = 2500;
 
 function CheckoutPage() {
   const { cart, cartTotal, clearCart } = useStore();
+  const { customer: authCustomer, isLoggedIn } = useCustomer();
   const navigate = useNavigate();
 
   const [customer, setCustomer] = useState<CustomerDetails>({
@@ -90,6 +93,27 @@ function CheckoutPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isPhoneVerified, setIsPhoneVerified] = useState(false);
   const [isOtpDialogOpen, setIsOtpDialogOpen] = useState(false);
+
+  // Auto-fill logged in customer details
+  useEffect(() => {
+    if (isLoggedIn && authCustomer) {
+      setIsPhoneVerified(true);
+      const defaultAddr =
+        authCustomer.addresses?.find((a) => a.isDefault) || authCustomer.addresses?.[0];
+
+      setCustomer((prev) => ({
+        ...prev,
+        fullName: defaultAddr?.fullName || authCustomer.fullName || prev.fullName,
+        mobileNumber:
+          defaultAddr?.mobileNumber || authCustomer.mobileNumber || prev.mobileNumber,
+        email: authCustomer.email || prev.email,
+        address: defaultAddr?.address || authCustomer.address || prev.address,
+        city: defaultAddr?.city || authCustomer.city || prev.city || "Jaipur",
+        state: defaultAddr?.state || authCustomer.state || prev.state || "Rajasthan",
+        pincode: defaultAddr?.pincode || authCustomer.pincode || prev.pincode,
+      }));
+    }
+  }, [isLoggedIn, authCustomer]);
 
   // Coupon State
   const [couponInput, setCouponInput] = useState("");
@@ -405,6 +429,81 @@ function CheckoutPage() {
                     Customer Information
                   </h2>
                 </div>
+
+                {/* Account Status Banner */}
+                {isLoggedIn && authCustomer ? (
+                  <div className="p-3 rounded-md bg-gold/10 border border-gold/30 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div className="flex items-center gap-2">
+                      <span className="flex size-6 items-center justify-center rounded-full bg-gold/20 text-gold shrink-0">
+                        <Crown className="size-3.5" />
+                      </span>
+                      <span className="text-foreground">
+                        Royal Account: <strong className="font-medium">{authCustomer.fullName}</strong> (+91 {authCustomer.mobileNumber})
+                      </span>
+                    </div>
+                    <Link
+                      to="/account"
+                      className="text-[0.7rem] text-gold font-semibold uppercase tracking-wider hover:underline"
+                    >
+                      Manage Account
+                    </Link>
+                  </div>
+                ) : (
+                  <div className="p-3 rounded-md bg-sand/40 border border-border/80 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="text-muted-foreground">
+                      Have a Zarika account? Sign in for 1-click address autofill.
+                    </span>
+                    <Link
+                      to="/login"
+                      search={{ redirect: "/checkout" }}
+                      className="text-[0.7rem] text-gold font-semibold uppercase tracking-wider hover:underline"
+                    >
+                      Sign In with WhatsApp →
+                    </Link>
+                  </div>
+                )}
+
+                {/* Saved Address Quick Picker */}
+                {isLoggedIn && authCustomer?.addresses && authCustomer.addresses.length > 0 && (
+                  <div className="space-y-1.5 pt-1">
+                    <Label className="text-[0.7rem] font-medium uppercase tracking-wider text-muted-foreground">
+                      Select Delivery Address:
+                    </Label>
+                    <div className="flex flex-wrap gap-2">
+                      {authCustomer.addresses.map((addr) => {
+                        const isSelected =
+                          customer.address === addr.address && customer.pincode === addr.pincode;
+                        return (
+                          <button
+                            key={addr.id}
+                            type="button"
+                            onClick={() => {
+                              setCustomer((prev) => ({
+                                ...prev,
+                                fullName: addr.fullName,
+                                mobileNumber: addr.mobileNumber,
+                                address: addr.address,
+                                city: addr.city,
+                                state: addr.state,
+                                pincode: addr.pincode,
+                              }));
+                              toast.info(`Selected "${addr.label}" address`);
+                            }}
+                            className={cn(
+                              "px-3 py-1.5 rounded-md text-xs border text-left transition-all cursor-pointer",
+                              isSelected
+                                ? "border-gold bg-gold/15 text-foreground font-medium ring-1 ring-gold"
+                                : "border-border bg-card text-muted-foreground hover:border-gold/50",
+                            )}
+                          >
+                            <span className="font-semibold text-foreground mr-1.5">[{addr.label}]</span>
+                            <span>{addr.city} ({addr.pincode})</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
                   <div className="sm:col-span-2 space-y-1.5">

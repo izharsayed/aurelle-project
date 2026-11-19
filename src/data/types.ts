@@ -102,6 +102,45 @@ export interface CartItem {
   quantity: number;
 }
 
+export interface SavedAddress {
+  id: string;
+  label: string; // e.g. "Home", "Office", "Residence"
+  fullName: string;
+  mobileNumber: string;
+  address: string;
+  city: string;
+  state: string;
+  pincode: string;
+  isDefault?: boolean;
+}
+
+export interface CustomerProfile {
+  id: string; // cust_9876543210
+  mobileNumber: string;
+  fullName: string;
+  email: string;
+  address?: string;
+  city?: string;
+  state?: string;
+  pincode?: string;
+  phoneVerified: boolean;
+  verifiedVia?: "whatsapp" | "sms";
+  addresses?: SavedAddress[];
+  defaultAddressId?: string;
+  dateOfBirth?: string;
+  anniversary?: string;
+  createdAt?: string;
+  updatedAt?: string;
+  lastLoginAt?: string;
+}
+
+export interface AuthSession {
+  token: string;
+  mobileNumber: string;
+  customer: CustomerProfile;
+  expiresAt: number;
+}
+
 export interface CustomerDetails {
   fullName: string;
   mobileNumber: string;

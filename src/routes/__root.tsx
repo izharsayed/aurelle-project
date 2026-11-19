@@ -21,6 +21,7 @@ import { PagePreloader } from "@/components/site/PagePreloader";
 import { CartDrawer } from "@/components/cart/CartDrawer";
 import { Toaster } from "@/components/ui/sonner";
 import { StoreProvider } from "@/context/store-context";
+import { CustomerProvider } from "@/context/customer-context";
 
 function NotFoundComponent() {
   return (
@@ -203,34 +204,36 @@ function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
       <StoreProvider>
-        <a
-          href="#main"
-          className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-200 focus:bg-ink focus:px-4 focus:py-2 focus:text-sm focus:text-ink-foreground"
-        >
-          Skip to content
-        </a>
-        {isAdmin ? (
-          <div className="min-h-screen bg-muted/30">
-            <main id="main">
-              <Outlet />
-            </main>
-          </div>
-        ) : (
-          <div className="flex min-h-screen flex-col">
-            <Header />
-            <main id="main" className="flex-1">
-              {/* Required: nested routes render here. */}
-              <Outlet />
-            </main>
-            <Footer />
-          </div>
-        )}
-        <PagePreloader />
-        <Toaster position="top-right" richColors />
-        {!isAdmin && <SearchOverlay />}
-        {!isAdmin && <CartDrawer />}
-        <QuickViewModal />
-        <WhatsAppOrderModal />
+        <CustomerProvider>
+          <a
+            href="#main"
+            className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-200 focus:bg-ink focus:px-4 focus:py-2 focus:text-sm focus:text-ink-foreground"
+          >
+            Skip to content
+          </a>
+          {isAdmin ? (
+            <div className="min-h-screen bg-muted/30">
+              <main id="main">
+                <Outlet />
+              </main>
+            </div>
+          ) : (
+            <div className="flex min-h-screen flex-col">
+              <Header />
+              <main id="main" className="flex-1">
+                {/* Required: nested routes render here. */}
+                <Outlet />
+              </main>
+              <Footer />
+            </div>
+          )}
+          <PagePreloader />
+          <Toaster position="top-right" richColors />
+          {!isAdmin && <SearchOverlay />}
+          {!isAdmin && <CartDrawer />}
+          <QuickViewModal />
+          <WhatsAppOrderModal />
+        </CustomerProvider>
       </StoreProvider>
     </QueryClientProvider>
   );
