@@ -12,20 +12,24 @@ import {
   KeyRound,
   Layers,
   Lock,
+  Mail,
   MapPin,
   MessageCircle,
   Package,
   Plus,
   Printer,
   RefreshCw,
+  RotateCcw,
   Search,
   Settings,
   ShoppingBag,
   Sparkles,
+  Star,
   Tag,
   Trash2,
   TrendingUp,
   Truck,
+  Users,
   X,
   XCircle,
 } from "lucide-react";
@@ -37,6 +41,10 @@ import { AnalyticsDashboard } from "@/components/admin/AnalyticsDashboard";
 import { CouponsManager } from "@/components/admin/CouponsManager";
 import { WhatsAppNotificationDialog } from "@/components/admin/WhatsAppNotificationDialog";
 import { CourierDispatchDialog } from "@/components/admin/CourierDispatchDialog";
+import { NewsletterManager } from "@/components/admin/NewsletterManager";
+import { ReviewsManager } from "@/components/admin/ReviewsManager";
+import { CustomersManager } from "@/components/admin/CustomersManager";
+import { ReturnsManager } from "@/components/admin/ReturnsManager";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -78,6 +86,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { useStore } from "@/context/store-context";
+import { adminFetch, ADMIN_UNAUTH_EVENT, setAdminToken } from "@/lib/admin-auth";
 import { categories } from "@/data/categories";
 import { formatPrice } from "@/lib/format";
 import type { CategorySlug, Order, OrderStatus, Product } from "@/data/types";
@@ -93,9 +102,7 @@ export const Route = createFileRoute("/admin")({
   component: AdminPage,
 });
 
-const PIN_STORAGE_KEY = "aurelle.admin.pin";
 const AUTH_SESSION_KEY = "aurelle.admin.authed";
-const DEFAULT_PIN = "1234";
 
 function AdminPage() {
   const {
@@ -113,6 +120,9 @@ function AdminPage() {
 
   // Authentication State
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
+  const [authChecking, setAuthChecking] = useState<boolean>(true);
+  const [loginLoading, setLoginLoading] = useState<boolean>(false);
+  const [usingDefaultPin, setUsingDefaultPin] = useState<boolean>(false);
   const [pinInput, setPinInput] = useState("");
   const [pinError, setPinError] = useState("");
 
@@ -143,7 +153,7 @@ function AdminPage() {
   const fetchAdminOrders = async () => {
     setOrdersLoading(true);
     try {
-      const res = await fetch("/api/admin/orders");
+      const res = await adminFetch("/api/admin/orders");
       if (res.ok) {
         const data = await res.json();
         setAdminOrders(data.orders || []);
@@ -163,7 +173,7 @@ function AdminPage() {
 
   const handleUpdateStatus = async (orderId: string, nextStatus: OrderStatus) => {
     try {
-      const res = await fetch("/api/admin/orders/status", {
+      const res = await adminFetch("/api/admin/orders/status", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ orderId, status: nextStatus }),
@@ -212,38 +222,89 @@ function AdminPage() {
     return adminOrders.filter((o) => o.status === "PAID" || o.payment.status === "SUCCESS").length;
   }, [adminOrders]);
 
-  // Check session storage on mount
+  // Verify server-side admin session on mount & listen for 401 expiration
   useEffect(() => {
-    try {
-      const isAuthed = window.sessionStorage.getItem(AUTH_SESSION_KEY) === "true";
-      setIsAuthenticated(isAuthed);
-    } catch {
-      /* ignore */
-    }
+    let active = true;
+    adminFetch("/api/admin/session")
+      .then(async (res) => {
+        if (!active) return;
+        const data = res.ok ? await res.json().catch(() => ({})) : {};
+        const ok = Boolean(res.ok && data.authenticated);
+        setIsAuthenticated(ok);
+        if (!ok) {
+          try {
+            window.sessionStorage.removeItem(AUTH_SESSION_KEY);
+          } catch {
+            /* ignore */
+          }
+        }
+      })
+      .catch(() => {
+        if (active) setIsAuthenticated(false);
+      })
+      .finally(() => {
+        if (active) setAuthChecking(false);
+      });
+
+    const onUnauthorized = () => {
+      setIsAuthenticated(false);
+      setPinError("Your admin session expired. Please sign in again.");
+    };
+    window.addEventListener(ADMIN_UNAUTH_EVENT, onUnauthorized);
+    return () => {
+      active = false;
+      window.removeEventListener(ADMIN_UNAUTH_EVENT, onUnauthorized);
+    };
   }, []);
 
   useEffect(() => {
     setCustomWaInput(whatsappNumber);
   }, [whatsappNumber]);
 
-  const handleLogin = (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    const storedPin = window.localStorage.getItem(PIN_STORAGE_KEY) || DEFAULT_PIN;
-    if (pinInput.trim() === storedPin) {
-      try {
-        window.sessionStorage.setItem(AUTH_SESSION_KEY, "true");
-      } catch {
-        /* ignore */
+    setLoginLoading(true);
+    setPinError("");
+    try {
+      const res = await fetch("/api/admin/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ pin: pinInput.trim() }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success) {
+        setAdminToken(data.token || null);
+        try {
+          window.sessionStorage.setItem(AUTH_SESSION_KEY, "true");
+        } catch {
+          /* ignore */
+        }
+        setUsingDefaultPin(Boolean(data.usingDefaultPin));
+        setIsAuthenticated(true);
+        setPinError("");
+        toast.success(
+          data.usingDefaultPin
+            ? "Welcome to Zarika Admin (Please update default PIN in Settings)"
+            : "Welcome to Zarika Admin",
+        );
+      } else {
+        setPinError(data.error || "Incorrect PIN. Please try again.");
       }
-      setIsAuthenticated(true);
-      setPinError("");
-      toast.success("Welcome to Zarika Admin");
-    } else {
-      setPinError("Incorrect PIN. Please try again.");
+    } catch {
+      setPinError("Unable to reach authentication server.");
+    } finally {
+      setLoginLoading(false);
     }
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    try {
+      await fetch("/api/admin/logout", { method: "POST", credentials: "include" });
+    } catch {
+      /* ignore */
+    }
+    setAdminToken(null);
     try {
       window.sessionStorage.removeItem(AUTH_SESSION_KEY);
     } catch {
@@ -254,24 +315,32 @@ function AdminPage() {
     toast.info("Admin session locked");
   };
 
-  const handleChangePin = (e: React.FormEvent) => {
+  const handleChangePin = async (e: React.FormEvent) => {
     e.preventDefault();
-    const storedPin = window.localStorage.getItem(PIN_STORAGE_KEY) || DEFAULT_PIN;
-    if (currentPinInput.trim() !== storedPin) {
-      toast.error("Current PIN is incorrect");
-      return;
-    }
     if (newPinInput.trim().length < 4) {
-      toast.error("New PIN must be at least 4 digits");
+      toast.error("New PIN must be at least 4 characters");
       return;
     }
     try {
-      window.localStorage.setItem(PIN_STORAGE_KEY, newPinInput.trim());
-      toast.success("Admin PIN successfully updated");
-      setCurrentPinInput("");
-      setNewPinInput("");
+      const res = await adminFetch("/api/admin/pin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          currentPin: currentPinInput.trim(),
+          newPin: newPinInput.trim(),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success) {
+        setUsingDefaultPin(false);
+        toast.success("Admin PIN securely updated on server");
+        setCurrentPinInput("");
+        setNewPinInput("");
+      } else {
+        toast.error(data.error || "Failed to save new PIN");
+      }
     } catch {
-      toast.error("Failed to save new PIN");
+      toast.error("Network error updating PIN");
     }
   };
 
@@ -308,7 +377,15 @@ function AdminPage() {
     [products],
   );
 
-  // 1. PIN Lock Screen
+  // 1. Session Check & PIN Lock Screen
+  if (authChecking) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-background">
+        <RefreshCw className="size-6 animate-spin text-gold" />
+      </div>
+    );
+  }
+
   if (!isAuthenticated) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center bg-background px-4">
@@ -321,7 +398,7 @@ function AdminPage() {
               Zarika Admin
             </CardTitle>
             <CardDescription className="text-sm">
-              Enter your manager passcode to access catalog management and customer orders.
+              Enter your server-verified manager passcode to access catalog management and customer orders.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -333,8 +410,8 @@ function AdminPage() {
                 <Input
                   id="pin"
                   type="password"
-                  placeholder="Enter 4-digit PIN"
-                  maxLength={10}
+                  placeholder="Enter manager passcode"
+                  maxLength={64}
                   className="text-center font-mono text-lg tracking-widest"
                   value={pinInput}
                   onChange={(e) => {
@@ -345,14 +422,14 @@ function AdminPage() {
                   required
                 />
                 {pinError && <p className="text-xs font-medium text-destructive">{pinError}</p>}
-                <p className="text-xs text-muted-foreground text-center">
-                  Default passcode:{" "}
-                  <span className="font-mono font-medium text-foreground">1234</span>
-                </p>
               </div>
 
-              <Button type="submit" className="w-full bg-primary text-primary-foreground">
-                Unlock Portal
+              <Button
+                type="submit"
+                disabled={loginLoading}
+                className="w-full bg-primary text-primary-foreground"
+              >
+                {loginLoading ? "Verifying..." : "Unlock Portal"}
               </Button>
             </form>
           </CardContent>
@@ -371,6 +448,13 @@ function AdminPage() {
       />
 
       <main className="mx-auto max-w-7xl px-4 pt-8 sm:px-6 lg:px-8">
+        {usingDefaultPin && (
+          <div className="mb-6 rounded-md border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-xs text-amber-800 dark:text-amber-200 flex items-center justify-between gap-3">
+            <span>
+              <strong>Security Notice:</strong> You are signed in with the default dev PIN. Set a custom PIN in the <strong>Settings</strong> tab or configure <code className="font-mono">ADMIN_PIN</code> in your environment variables before going live.
+            </span>
+          </div>
+        )}
         <Tabs defaultValue="overview" className="space-y-6">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
@@ -382,7 +466,7 @@ function AdminPage() {
               </p>
             </div>
 
-            <TabsList className="bg-muted p-1 rounded-md">
+            <TabsList className="bg-muted p-1 rounded-md flex flex-wrap h-auto gap-1">
               <TabsTrigger value="overview" className="gap-1.5 text-xs">
                 <TrendingUp className="size-3.5" />
                 Overview
@@ -394,6 +478,22 @@ function AdminPage() {
               <TabsTrigger value="orders" className="gap-1.5 text-xs">
                 <ShoppingBag className="size-3.5" />
                 Orders ({adminOrders.length})
+              </TabsTrigger>
+              <TabsTrigger value="customers" className="gap-1.5 text-xs">
+                <Users className="size-3.5 text-gold" />
+                Customers
+              </TabsTrigger>
+              <TabsTrigger value="reviews" className="gap-1.5 text-xs">
+                <Star className="size-3.5 text-gold" />
+                Reviews
+              </TabsTrigger>
+              <TabsTrigger value="returns" className="gap-1.5 text-xs">
+                <RotateCcw className="size-3.5" />
+                Returns
+              </TabsTrigger>
+              <TabsTrigger value="newsletter" className="gap-1.5 text-xs">
+                <Mail className="size-3.5" />
+                Newsletter
               </TabsTrigger>
               <TabsTrigger value="inquiries" className="gap-1.5 text-xs">
                 <MessageCircle className="size-3.5" />
@@ -1228,6 +1328,23 @@ function AdminPage() {
                 </CardContent>
               </Card>
             </div>
+          </TabsContent>
+
+          {/* NEW ENHANCED ADMIN TABS */}
+          <TabsContent value="customers" className="space-y-6">
+            <CustomersManager />
+          </TabsContent>
+
+          <TabsContent value="reviews" className="space-y-6">
+            <ReviewsManager />
+          </TabsContent>
+
+          <TabsContent value="returns" className="space-y-6">
+            <ReturnsManager />
+          </TabsContent>
+
+          <TabsContent value="newsletter" className="space-y-6">
+            <NewsletterManager />
           </TabsContent>
         </Tabs>
       </main>

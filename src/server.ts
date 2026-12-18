@@ -45,10 +45,17 @@ function isH3SwallowedErrorBody(body: string): boolean {
 }
 
 import { handleApiRoute } from "./server/handler";
+import { handleSeoRoutes } from "./server/seo";
 
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     try {
+      // Intercept dynamic SEO routes (/sitemap.xml, /robots.txt)
+      const seoResponse = await handleSeoRoutes(request, env);
+      if (seoResponse) {
+        return seoResponse;
+      }
+
       // Intercept API routes (Cashfree webhooks, order creation, verification, R2 media)
       const apiResponse = await handleApiRoute(request, env);
       if (apiResponse) {

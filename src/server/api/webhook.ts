@@ -7,6 +7,7 @@ export async function handleCashfreeWebhook(
   rawBody: string,
   signature: string | null,
   timestamp: string | null,
+  env?: any,
 ) {
   // 1. Verify Webhook Signature
   const isValid = verifyCashfreeWebhookSignature(rawBody, signature, timestamp);
@@ -36,7 +37,7 @@ export async function handleCashfreeWebhook(
     return { status: 200, body: { received: true, note: "Ignored, missing order_id" } };
   }
 
-  const db = getDb();
+  const db = getDb(env);
   const orderDocRef = db.collection("orders").doc(orderId);
   const orderSnap = await orderDocRef.get();
 
@@ -125,8 +126,14 @@ export async function handleCashfreeWebhook(
     // 6. Increment coupon usage if applied
     if (updatedOrder.couponCode) {
       const { incrementCouponUsage } = await import("../coupons");
-      incrementCouponUsage(updatedOrder.couponCode).catch(() => {});
+      incrementCouponUsage(updatedOrder.couponCode, env).catch(() => {});
     }
+
+    // 6b. Decrement numeric stockQuantity and clear abandoned checkout
+    const { decrementStockForOrder } = await import("../catalog");
+    decrementStockForOrder(updatedOrder.items, env).catch(() => {});
+    const { markCartRecovered } = await import("../abandoned-carts");
+    markCartRecovered(updatedOrder.customer.mobileNumber, env).catch(() => {});
 
     // 7. Send Order Confirmation Email asynchronously
     sendOrderConfirmationEmail(updatedOrder).catch((err) => {

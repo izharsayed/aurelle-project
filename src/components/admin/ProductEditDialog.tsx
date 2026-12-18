@@ -45,6 +45,7 @@ export function ProductEditDialog({ product, open, onOpenChange, onSave }: Produ
         price: product.price,
         salePrice: product.salePrice,
         inStock: product.inStock,
+        stockQuantity: product.stockQuantity,
         featured: product.featured,
         newArrival: product.newArrival,
         bestSeller: product.bestSeller,
@@ -239,6 +240,33 @@ export function ProductEditDialog({ product, open, onOpenChange, onSave }: Produ
                   id="inStock"
                   checked={Boolean(formData.inStock)}
                   onCheckedChange={(c) => setFormData((prev) => ({ ...prev, inStock: c }))}
+                />
+              </div>
+
+              <div className="space-y-1">
+                <Label htmlFor="stockQty" className="text-xs font-medium">
+                  Stock Qty (Optional)
+                </Label>
+                <Input
+                  id="stockQty"
+                  type="number"
+                  min={0}
+                  placeholder="Unlimited"
+                  value={formData.stockQuantity ?? ""}
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    if (raw === "") {
+                      setFormData((prev) => ({ ...prev, stockQuantity: undefined }));
+                    } else {
+                      const num = Math.max(0, Math.floor(Number(raw) || 0));
+                      setFormData((prev) => ({
+                        ...prev,
+                        stockQuantity: num,
+                        inStock: num > 0,
+                      }));
+                    }
+                  }}
+                  className="h-8 text-xs font-mono"
                 />
               </div>
 

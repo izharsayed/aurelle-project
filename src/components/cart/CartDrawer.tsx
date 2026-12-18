@@ -9,8 +9,17 @@ import { cn } from "@/lib/utils";
 const FREE_SHIPPING_THRESHOLD = 2500;
 
 export function CartDrawer() {
-  const { cart, cartOpen, setCartOpen, updateCartQuantity, removeFromCart, cartTotal, cartCount } =
-    useStore();
+  const {
+    cart,
+    cartOpen,
+    setCartOpen,
+    updateCartQuantity,
+    removeFromCart,
+    addToCart,
+    products,
+    cartTotal,
+    cartCount,
+  } = useStore();
 
   // Close drawer on ESC
   useEffect(() => {
@@ -39,6 +48,19 @@ export function CartDrawer() {
 
   const amountToFreeShipping = Math.max(0, FREE_SHIPPING_THRESHOLD - cartTotal);
   const progressPercent = Math.min(100, Math.round((cartTotal / FREE_SHIPPING_THRESHOLD) * 100));
+
+  const cartIds = new Set(cart.map((c) => c.productId));
+  const cartCategories = new Set(
+    products.filter((p) => cartIds.has(p.id)).map((p) => p.category),
+  );
+  const upsells =
+    cart.length > 0
+      ? [
+          ...products.filter((p) => p.inStock && !cartIds.has(p.id) && !cartCategories.has(p.category) && p.bestSeller),
+          ...products.filter((p) => p.inStock && !cartIds.has(p.id) && !cartCategories.has(p.category) && !p.bestSeller),
+          ...products.filter((p) => p.inStock && !cartIds.has(p.id) && cartCategories.has(p.category)),
+        ].slice(0, 3)
+      : [];
 
   return (
     <div className="fixed inset-0 z-50 overflow-hidden" role="dialog" aria-modal="true">
@@ -195,6 +217,52 @@ export function CartDrawer() {
                   </div>
                 );
               })
+            )}
+
+            {/* Complete The Look Upsells */}
+            {upsells.length > 0 && (
+              <div className="pt-5 pb-2 border-t border-border/60 mt-2">
+                <p className="text-[0.65rem] uppercase tracking-[0.2em] text-gold font-semibold mb-3">
+                  Complete The Look
+                </p>
+                <div className="space-y-2.5">
+                  {upsells.map((rec) => {
+                    const price = rec.salePrice ?? rec.price;
+                    return (
+                      <div
+                        key={rec.id}
+                        className="flex items-center gap-3 rounded-xs border border-border/60 bg-muted/20 p-2"
+                      >
+                        <img
+                          src={rec.images[0]}
+                          alt={rec.name}
+                          className="size-12 shrink-0 rounded-xs object-cover"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <Link
+                            to="/product/$slug"
+                            params={{ slug: rec.slug }}
+                            onClick={() => setCartOpen(false)}
+                            className="block truncate font-serif text-sm text-foreground hover:text-gold"
+                          >
+                            {rec.name}
+                          </Link>
+                          <p className="text-xs text-muted-foreground">{formatPrice(price)}</p>
+                        </div>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="h-7 px-2.5 text-[0.65rem] uppercase tracking-wider shrink-0"
+                          onClick={() => addToCart(rec, rec.colors[0]?.name, 1)}
+                        >
+                          <Plus className="size-3 mr-1" /> Add
+                        </Button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
             )}
           </div>
 

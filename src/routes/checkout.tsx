@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   Coins,
   Crown,
+  Gift,
   Loader2,
   Lock,
   Percent,
@@ -117,6 +118,9 @@ function CheckoutPage() {
 
   // Coupon State
   const [couponInput, setCouponInput] = useState("");
+  const [giftWrap, setGiftWrap] = useState(false);
+  const [giftMessage, setGiftMessage] = useState("");
+  const [hidePrice, setHidePrice] = useState(false);
   const [validatingCoupon, setValidatingCoupon] = useState(false);
   const [appliedCoupon, setAppliedCoupon] = useState<{
     code: string;
@@ -237,8 +241,33 @@ function CheckoutPage() {
   };
 
   const discountAmount = appliedCoupon ? appliedCoupon.discountAmount : 0;
+  const giftWrapFee = giftWrap ? 99 : 0;
   const shippingFee = cartTotal >= FREE_SHIPPING_THRESHOLD ? 0 : 150;
-  const grandTotal = Math.max(0, cartTotal - discountAmount + shippingFee);
+  const grandTotal = Math.max(0, cartTotal - discountAmount + shippingFee + giftWrapFee);
+
+  // Save abandoned checkout snapshot when customer enters valid phone number
+  useEffect(() => {
+    const cleanPhone = customer.mobileNumber.replace(/\D/g, "");
+    const phone =
+      cleanPhone.length === 12 && cleanPhone.startsWith("91") ? cleanPhone.slice(2) : cleanPhone;
+    if (!/^[6-9]\d{9}$/.test(phone) || cart.length === 0) return;
+
+    const timer = window.setTimeout(() => {
+      fetch("/api/checkout/abandon", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mobileNumber: phone,
+          customerName: customer.fullName,
+          email: customer.email,
+          items: cart,
+          subtotal: cartTotal,
+        }),
+      }).catch(() => {});
+    }, 1500);
+
+    return () => window.clearTimeout(timer);
+  }, [customer.mobileNumber, customer.fullName, customer.email, cart, cartTotal]);
 
   const validate = (): boolean => {
     const errs: Partial<Record<keyof CustomerDetails, string>> = {};
@@ -325,6 +354,14 @@ function CheckoutPage() {
           color: item.color,
         })),
         couponCode: appliedCoupon ? appliedCoupon.code : undefined,
+        giftOptions:
+          giftWrap || giftMessage.trim() || hidePrice
+            ? {
+                giftWrap,
+                giftMessage: giftMessage.trim() || undefined,
+                hidePrice,
+              }
+            : undefined,
       };
 
       const response = await fetch("/api/payments/create-order", {
@@ -733,11 +770,70 @@ function CheckoutPage() {
                 </div>
               </div>
 
-              {/* SECTION 3: Payment Gateway Selection */}
+              {/* SECTION 3: Royal Gifting Options */}
               <div className="rounded-xs border border-border/80 bg-card p-6 shadow-xs space-y-4">
                 <div className="flex items-center gap-2 border-b border-border/60 pb-3">
                   <span className="flex size-6 items-center justify-center rounded-full bg-accent/20 text-accent font-serif text-xs font-semibold">
                     3
+                  </span>
+                  <h2 className="font-serif text-xl tracking-wide text-foreground flex items-center gap-2">
+                    <Gift className="size-4 text-gold" />
+                    Luxury Gifting & Note
+                  </h2>
+                </div>
+
+                <label className="flex items-start gap-3 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={giftWrap}
+                    onChange={(e) => setGiftWrap(e.target.checked)}
+                    className="mt-0.5 rounded accent-gold cursor-pointer"
+                  />
+                  <div className="text-xs">
+                    <p className="font-semibold text-foreground">
+                      Add Royal Gift Wrapping (+₹99)
+                    </p>
+                    <p className="text-muted-foreground">
+                      Signature satin ribbon, velvet pouch, and gold-foiled Jaipur keepsake sleeve.
+                    </p>
+                  </div>
+                </label>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="giftMessage" className="text-xs font-medium uppercase tracking-wider">
+                    Personalized Gift Card Message (Optional)
+                  </Label>
+                  <textarea
+                    id="giftMessage"
+                    rows={2}
+                    maxLength={200}
+                    placeholder="Write a personal note to be hand-calligraphed on our ivory card..."
+                    value={giftMessage}
+                    onChange={(e) => setGiftMessage(e.target.value)}
+                    disabled={isSubmitting}
+                    className="w-full rounded-xs border border-input bg-background px-3 py-2 text-xs text-foreground placeholder:text-muted-foreground/60 focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-gold resize-none"
+                  />
+                  <p className="text-[10px] text-right text-muted-foreground">
+                    {giftMessage.length}/200 characters
+                  </p>
+                </div>
+
+                <label className="flex items-center gap-2.5 cursor-pointer text-xs text-muted-foreground">
+                  <input
+                    type="checkbox"
+                    checked={hidePrice}
+                    onChange={(e) => setHidePrice(e.target.checked)}
+                    className="rounded accent-gold cursor-pointer"
+                  />
+                  <span>Hide prices on the printed packing slip (gift receipt)</span>
+                </label>
+              </div>
+
+              {/* SECTION 4: Payment Gateway Selection */}
+              <div className="rounded-xs border border-border/80 bg-card p-6 shadow-xs space-y-4">
+                <div className="flex items-center gap-2 border-b border-border/60 pb-3">
+                  <span className="flex size-6 items-center justify-center rounded-full bg-accent/20 text-accent font-serif text-xs font-semibold">
+                    4
                   </span>
                   <h2 className="font-serif text-xl tracking-wide text-foreground">
                     Payment Method
@@ -921,6 +1017,15 @@ function CheckoutPage() {
                   <span>Luxury Box Packaging</span>
                   <span className="text-emerald-700 dark:text-emerald-400">Included</span>
                 </div>
+                {giftWrapFee > 0 && (
+                  <div className="flex justify-between text-muted-foreground">
+                    <span className="flex items-center gap-1">
+                      <Gift className="size-3 text-gold" />
+                      Royal Gift Wrapping
+                    </span>
+                    <span className="text-foreground">{formatPrice(giftWrapFee)}</span>
+                  </div>
+                )}
 
                 <div className="border-t border-border/80 pt-3 flex justify-between text-base font-semibold text-foreground">
                   <span className="font-serif">Total Payable</span>

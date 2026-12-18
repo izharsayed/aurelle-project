@@ -38,12 +38,24 @@ export default defineConfig(({ command }) => ({
       name: "zarika-dev-api",
       configureServer(server: any) {
         server.middlewares.use(async (req: any, res: any, next: any) => {
-          if (!req.url?.startsWith("/api/")) return next();
+          const isSeo = req.url === "/sitemap.xml" || req.url === "/robots.txt";
+          if (!req.url?.startsWith("/api/") && !isSeo) return next();
           try {
-            const { handleApiRoute } = await server.ssrLoadModule("./src/server/handler.ts");
             const protocol = req.headers["x-forwarded-proto"] || "http";
             const host = req.headers.host || "localhost:8080";
             const fullUrl = `${protocol}://${host}${req.url}`;
+
+            if (isSeo) {
+              const { handleSeoRoutes } = await server.ssrLoadModule("./src/server/seo.ts");
+              const seoRes = await handleSeoRoutes(new Request(fullUrl, { method: req.method }));
+              if (!seoRes) return next();
+              res.statusCode = seoRes.status;
+              seoRes.headers.forEach((val: string, key: string) => res.setHeader(key, val));
+              res.end(Buffer.from(await seoRes.arrayBuffer()));
+              return;
+            }
+
+            const { handleApiRoute } = await server.ssrLoadModule("./src/server/handler.ts");
 
             let body: any = undefined;
             if (req.method !== "GET" && req.method !== "HEAD") {

@@ -56,6 +56,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { toast } from "sonner";
+import { adminFetch } from "@/lib/admin-auth";
 import { formatPrice } from "@/lib/format";
 
 export function CouponsManager() {
@@ -82,7 +83,7 @@ export function CouponsManager() {
   const fetchCoupons = async () => {
     setLoading(true);
     try {
-      const res = await fetch("/api/admin/coupons");
+      const res = await adminFetch("/api/admin/coupons");
       if (res.ok) {
         const data = await res.json();
         setCoupons(data);
@@ -152,7 +153,7 @@ export function CouponsManager() {
         isActive,
       };
 
-      const res = await fetch("/api/admin/coupons", {
+      const res = await adminFetch("/api/admin/coupons", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
@@ -185,7 +186,7 @@ export function CouponsManager() {
     );
 
     try {
-      const res = await fetch(`/api/admin/coupons/${encodeURIComponent(couponCode)}/status`, {
+      const res = await adminFetch(`/api/admin/coupons/${encodeURIComponent(couponCode)}/status`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ isActive: nextStatus }),
@@ -205,7 +206,7 @@ export function CouponsManager() {
 
   const handleDeleteCoupon = async (couponCode: string) => {
     try {
-      const res = await fetch(`/api/admin/coupons/${encodeURIComponent(couponCode)}`, {
+      const res = await adminFetch(`/api/admin/coupons/${encodeURIComponent(couponCode)}`, {
         method: "DELETE",
       });
       if (res.ok) {

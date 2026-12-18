@@ -95,6 +95,16 @@ export async function verifyCartAndCalculateTotals(
       throw new Error(`"${authoritativeProduct.name}" is currently out of stock.`);
     }
 
+    if (
+      typeof authoritativeProduct.stockQuantity === "number" &&
+      authoritativeProduct.stockQuantity >= 0 &&
+      qty > authoritativeProduct.stockQuantity
+    ) {
+      throw new Error(
+        `Only ${authoritativeProduct.stockQuantity} unit(s) of "${authoritativeProduct.name}" available.`,
+      );
+    }
+
     // Use authoritative price: salePrice if valid, else standard price
     const unitPrice =
       typeof authoritativeProduct.salePrice === "number" && authoritativeProduct.salePrice > 0
@@ -152,6 +162,36 @@ export async function seedAuthoritativeCatalog(env?: any): Promise<number> {
   } catch (err) {
     console.error("❌ [Catalog] Seeding failed:", err);
     return 0;
+  }
+}
+
+/**
+ * Decrements stockQuantity for paid order items (only for products that track numeric stockQuantity).
+ * Automatically flips `inStock` to false when count reaches 0.
+ */
+export async function decrementStockForOrder(
+  items: { productId: string; quantity: number }[],
+  env?: any,
+): Promise<void> {
+  try {
+    const db = getDb(env);
+    for (const item of items) {
+      if (!item.productId) continue;
+      const ref = db.collection("products").doc(item.productId);
+      const snap = await ref.get();
+      if (!snap.exists) continue;
+      const prod = snap.data() as Product;
+      if (typeof prod.stockQuantity !== "number") continue;
+
+      const qty = Math.max(0, Math.floor(Number(item.quantity) || 0));
+      const nextQty = Math.max(0, prod.stockQuantity - qty);
+      await ref.update({
+        stockQuantity: nextQty,
+        inStock: nextQty > 0,
+      });
+    }
+  } catch (err) {
+    console.warn("⚠️ [Catalog] Stock decrement error:", err);
   }
 }
 

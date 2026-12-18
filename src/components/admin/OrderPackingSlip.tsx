@@ -318,8 +318,12 @@ export function OrderPackingSlip({ order, open, onOpenChange }: OrderPackingSlip
                       <th className="py-2.5 font-bold text-center">SKU</th>
                       <th className="py-2.5 font-bold text-center">Finish</th>
                       <th className="py-2.5 font-bold text-center">Qty</th>
-                      <th className="py-2.5 font-bold text-right">Unit Price</th>
-                      <th className="py-2.5 font-bold text-right">Total</th>
+                      {!order.giftOptions?.hidePrice && (
+                        <>
+                          <th className="py-2.5 font-bold text-right">Unit Price</th>
+                          <th className="py-2.5 font-bold text-right">Total</th>
+                        </>
+                      )}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-zinc-200">
@@ -351,19 +355,39 @@ export function OrderPackingSlip({ order, open, onOpenChange }: OrderPackingSlip
                         <td className="py-3 text-center font-bold text-zinc-900">
                           {item.quantity}
                         </td>
-                        <td className="py-3 text-right font-mono text-zinc-700">
-                          {formatPrice(item.price)}
-                        </td>
-                        <td className="py-3 text-right font-mono font-bold text-zinc-900">
-                          {formatPrice(item.subtotal)}
-                        </td>
+                        {!order.giftOptions?.hidePrice && (
+                          <>
+                            <td className="py-3 text-right font-mono text-zinc-700">
+                              {formatPrice(item.price)}
+                            </td>
+                            <td className="py-3 text-right font-mono font-bold text-zinc-900">
+                              {formatPrice(item.subtotal)}
+                            </td>
+                          </>
+                        )}
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
 
+              {/* Gift Note / Gift Receipt Notice */}
+              {(order.giftOptions?.giftWrap || order.giftOptions?.giftMessage || order.giftOptions?.hidePrice) && (
+                <div className="my-4 rounded border border-amber-300 bg-amber-50/80 p-3.5 text-xs text-zinc-800 space-y-1">
+                  <p className="font-semibold uppercase tracking-wider text-[10px] text-amber-900">
+                    {order.giftOptions?.giftWrap ? "🎁 Royal Gift Wrapped Order" : "🎁 Gift Order"}
+                    {order.giftOptions?.hidePrice ? " • Gift Receipt (Prices Hidden)" : ""}
+                  </p>
+                  {order.giftOptions?.giftMessage && (
+                    <p className="italic font-serif text-sm text-zinc-900">
+                      "{order.giftOptions.giftMessage}"
+                    </p>
+                  )}
+                </div>
+              )}
+
               {/* Financial Breakdown */}
+              {!order.giftOptions?.hidePrice && (
               <div className="border-t-2 border-zinc-900 pt-3 flex justify-end">
                 <div className="w-64 space-y-1 text-xs">
                   <div className="flex justify-between text-zinc-600">
@@ -382,6 +406,12 @@ export function OrderPackingSlip({ order, open, onOpenChange }: OrderPackingSlip
                       {order.shippingAmount === 0 ? "Complimentary" : formatPrice(order.shippingAmount)}
                     </span>
                   </div>
+                  {Boolean(order.giftWrapAmount && order.giftWrapAmount > 0) && (
+                    <div className="flex justify-between text-zinc-600">
+                      <span>Royal Gift Wrapping:</span>
+                      <span className="font-mono">{formatPrice(order.giftWrapAmount!)}</span>
+                    </div>
+                  )}
                   <div className="flex justify-between text-zinc-600">
                     <span>Luxury Suede Packaging:</span>
                     <span className="text-zinc-900 font-medium">Included</span>
@@ -392,6 +422,7 @@ export function OrderPackingSlip({ order, open, onOpenChange }: OrderPackingSlip
                   </div>
                 </div>
               </div>
+              )}
 
               {/* Luxury Hallmark Seal & Care Card Note */}
               <div className="mt-6 rounded border border-zinc-300 bg-zinc-50/80 p-3.5 text-xs text-zinc-700 space-y-1.5">

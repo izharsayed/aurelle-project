@@ -688,22 +688,7 @@ export const products: Product[] = [
 
 /* ---------- query helpers (swap-in point for Firestore / dynamic queries) ---------- */
 
-export const getAllProducts = (): Product[] => {
-  if (typeof window !== "undefined") {
-    try {
-      const raw = window.localStorage.getItem("aurelle.catalog.v1");
-      if (raw) {
-        const parsed = JSON.parse(raw) as Product[];
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          return parsed;
-        }
-      }
-    } catch {
-      /* ignore storage read error */
-    }
-  }
-  return products;
-};
+export const getAllProducts = (): Product[] => products;
 
 export const getProductBySlug = (slug: string) => {
   const all = getAllProducts();

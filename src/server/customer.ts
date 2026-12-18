@@ -1,81 +1,28 @@
 import type { CustomerProfile, Order, SavedAddress } from "@/data/types";
 import { getDb } from "./firebase";
 import { sanitizeIndianMobile } from "./whatsapp";
+import { getJwtSecret, signJwt, verifyJwt } from "./auth";
 
-const TOKEN_SECRET = "zarika_royal_patron_luxury_secret_2026_jwt";
 const TOKEN_EXPIRY_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
-
-/**
- * Encodes string to base64url
- */
-function base64UrlEncode(str: string): string {
-  const bytes = new TextEncoder().encode(str);
-  let binary = "";
-  for (let i = 0; i < bytes.byteLength; i++) {
-    binary += String.fromCharCode(bytes[i]);
-  }
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-}
-
-/**
- * Decodes base64url to string
- */
-function base64UrlDecode(str: string): string {
-  let base64 = str.replace(/-/g, "+").replace(/_/g, "/");
-  while (base64.length % 4) {
-    base64 += "=";
-  }
-  const binary = atob(base64);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) {
-    bytes[i] = binary.charCodeAt(i);
-  }
-  return new TextDecoder().decode(bytes);
-}
 
 /**
  * Creates a cryptographically signed auth session token for a customer
  */
 export async function createCustomerAuthToken(
   mobileNumber: string,
-  secret = TOKEN_SECRET,
+  env?: any,
 ): Promise<{ token: string; expiresAt: number }> {
   const mobile = sanitizeIndianMobile(mobileNumber);
-  const now = Date.now();
-  const expiresAt = now + TOKEN_EXPIRY_MS;
-
-  const header = { alg: "HS256", typ: "JWT" };
-  const payload = {
-    sub: mobile,
-    iss: "zarika-fine-jewelry",
-    iat: Math.floor(now / 1000),
-    exp: Math.floor(expiresAt / 1000),
-  };
-
-  const headerB64 = base64UrlEncode(JSON.stringify(header));
-  const payloadB64 = base64UrlEncode(JSON.stringify(payload));
-  const dataToSign = `${headerB64}.${payloadB64}`;
-
-  // Sign with Web Crypto HMAC SHA-256
-  const enc = new TextEncoder();
-  const key = await crypto.subtle.importKey(
-    "raw",
-    enc.encode(secret),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"],
+  const secret = await getJwtSecret(env);
+  return signJwt(
+    {
+      sub: mobile,
+      iss: "zarika-fine-jewelry",
+      role: "customer",
+    },
+    secret,
+    TOKEN_EXPIRY_MS,
   );
-
-  const sigBuffer = await crypto.subtle.sign("HMAC", key, enc.encode(dataToSign));
-  const sigArray = new Uint8Array(sigBuffer);
-  let sigBinary = "";
-  for (let i = 0; i < sigArray.byteLength; i++) {
-    sigBinary += String.fromCharCode(sigArray[i]);
-  }
-  const sigB64 = btoa(sigBinary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-
-  const token = `${headerB64}.${payloadB64}.${sigB64}`;
-  return { token, expiresAt };
 }
 
 /**
@@ -83,56 +30,13 @@ export async function createCustomerAuthToken(
  */
 export async function verifyCustomerAuthToken(
   token: string,
-  secret = TOKEN_SECRET,
+  env?: any,
 ): Promise<{ valid: boolean; mobileNumber?: string }> {
-  if (!token || typeof token !== "string") return { valid: false };
-
-  const parts = token.split(".");
-  if (parts.length !== 3) return { valid: false };
-
-  const [headerB64, payloadB64, sigB64] = parts;
-
-  try {
-    const enc = new TextEncoder();
-    const key = await crypto.subtle.importKey(
-      "raw",
-      enc.encode(secret),
-      { name: "HMAC", hash: "SHA-256" },
-      false,
-      ["verify"],
-    );
-
-    // Decode provided signature
-    let sigBase64 = sigB64.replace(/-/g, "+").replace(/_/g, "/");
-    while (sigBase64.length % 4) sigBase64 += "=";
-    const sigBinary = atob(sigBase64);
-    const sigBytes = new Uint8Array(sigBinary.length);
-    for (let i = 0; i < sigBinary.length; i++) {
-      sigBytes[i] = sigBinary.charCodeAt(i);
-    }
-
-    const dataToVerify = `${headerB64}.${payloadB64}`;
-    const isValid = await crypto.subtle.verify(
-      "HMAC",
-      key,
-      sigBytes,
-      enc.encode(dataToVerify),
-    );
-
-    if (!isValid) return { valid: false };
-
-    const payloadJson = base64UrlDecode(payloadB64);
-    const payload = JSON.parse(payloadJson);
-
-    // Expiration check
-    if (payload.exp && Date.now() >= payload.exp * 1000) {
-      return { valid: false };
-    }
-
-    return { valid: true, mobileNumber: payload.sub };
-  } catch {
-    return { valid: false };
-  }
+  const secret = await getJwtSecret(env);
+  const res = await verifyJwt(token, secret);
+  if (!res.valid || !res.payload?.["sub"]) return { valid: false };
+  if (res.payload["iss"] !== "zarika-fine-jewelry") return { valid: false };
+  return { valid: true, mobileNumber: String(res.payload["sub"]) };
 }
 
 /**
@@ -141,13 +45,13 @@ export async function verifyCustomerAuthToken(
  */
 export async function getAuthenticatedCustomerMobile(
   authHeader: string | null | undefined,
-  secret = TOKEN_SECRET,
+  env?: any,
 ): Promise<string | null> {
   if (!authHeader) return null;
   const match = authHeader.match(/^Bearer\s+(.+)$/i);
   if (!match || !match[1]) return null;
 
-  const res = await verifyCustomerAuthToken(match[1].trim(), secret);
+  const res = await verifyCustomerAuthToken(match[1].trim(), env);
   return res.valid && res.mobileNumber ? res.mobileNumber : null;
 }
 
@@ -184,6 +88,7 @@ export async function getCustomerProfile(
       verifiedVia: data.verifiedVia || "whatsapp",
       addresses: Array.isArray(data.addresses) ? data.addresses : [],
       defaultAddressId: data.defaultAddressId,
+      wishlist: Array.isArray(data.wishlist) ? data.wishlist : [],
       dateOfBirth: data.dateOfBirth,
       anniversary: data.anniversary,
       createdAt: data.createdAt || new Date().toISOString(),
@@ -249,6 +154,11 @@ export async function saveOrUpdateCustomerProfile(
     verifiedVia: "whatsapp",
     addresses,
     defaultAddressId: updates.defaultAddressId || existingData.defaultAddressId || (addresses[0]?.id),
+    wishlist: Array.isArray(updates.wishlist)
+      ? Array.from(new Set(updates.wishlist.filter((id) => typeof id === "string")))
+      : Array.isArray(existingData.wishlist)
+        ? existingData.wishlist
+        : [],
     dateOfBirth: updates.dateOfBirth || existingData.dateOfBirth,
     anniversary: updates.anniversary || existingData.anniversary,
     createdAt: existingData.createdAt || now,
@@ -398,6 +308,92 @@ export async function getCustomerOrders(
     return orders;
   } catch (err) {
     console.error("❌ [Customer] Failed to get customer orders:", err);
+    return [];
+  }
+}
+
+export interface CustomerCrmRecord extends CustomerProfile {
+  orderCount: number;
+  paidOrderCount: number;
+  totalSpent: number;
+  lastOrderAt?: string;
+}
+
+/**
+ * Admin CRM: Returns all registered patrons joined with order count & lifetime spend.
+ */
+export async function listAllCustomersWithStats(env?: any): Promise<CustomerCrmRecord[]> {
+  try {
+    const db = getDb(env);
+    const [custSnap, orderSnap] = await Promise.all([
+      db.collection("customers").get(),
+      db.collection("orders").get(),
+    ]);
+
+    const statsByMobile = new Map<
+      string,
+      { orderCount: number; paidOrderCount: number; totalSpent: number; lastOrderAt?: string }
+    >();
+
+    orderSnap.docs.forEach((d: any) => {
+      const o = d.data() as Order;
+      const phone = sanitizeIndianMobile(o?.customer?.mobileNumber || "");
+      if (!phone) return;
+      const prev = statsByMobile.get(phone) || {
+        orderCount: 0,
+        paidOrderCount: 0,
+        totalSpent: 0,
+      };
+      prev.orderCount += 1;
+      const isPaid =
+        o.status === "PAID" ||
+        o.status === "PROCESSING" ||
+        o.status === "SHIPPED" ||
+        o.status === "DELIVERED" ||
+        o.payment?.status === "SUCCESS";
+      if (isPaid) {
+        prev.paidOrderCount += 1;
+        prev.totalSpent += Number(o.totalAmount) || 0;
+      }
+      if (!prev.lastOrderAt || new Date(o.createdAt) > new Date(prev.lastOrderAt)) {
+        prev.lastOrderAt = o.createdAt;
+      }
+      statsByMobile.set(phone, prev);
+    });
+
+    const customers: CustomerCrmRecord[] = [];
+    custSnap.docs.forEach((d: any) => {
+      const c = d.data() as CustomerProfile;
+      const phone = sanitizeIndianMobile(c?.mobileNumber || d.id.replace(/^cust_/, ""));
+      if (!phone) return;
+      const stat = statsByMobile.get(phone) || {
+        orderCount: 0,
+        paidOrderCount: 0,
+        totalSpent: 0,
+      };
+      customers.push({
+        id: d.id,
+        mobileNumber: phone,
+        fullName: c.fullName || "",
+        email: c.email || "",
+        city: c.city || "",
+        state: c.state || "",
+        pincode: c.pincode || "",
+        phoneVerified: Boolean(c.phoneVerified ?? true),
+        verifiedVia: c.verifiedVia || "whatsapp",
+        addresses: Array.isArray(c.addresses) ? c.addresses : [],
+        wishlist: Array.isArray(c.wishlist) ? c.wishlist : [],
+        dateOfBirth: c.dateOfBirth,
+        anniversary: c.anniversary,
+        createdAt: c.createdAt,
+        lastLoginAt: c.lastLoginAt,
+        ...stat,
+      });
+    });
+
+    return customers.sort((a, b) => b.totalSpent - a.totalSpent || b.orderCount - a.orderCount);
+  } catch (err) {
+    console.error("❌ [Customer CRM] Failed to list customers:", err);
     return [];
   }
 }

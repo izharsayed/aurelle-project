@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { adminFetch } from "@/lib/admin-auth";
 import {
   Eye,
   Users,
@@ -65,7 +66,7 @@ export function AnalyticsDashboard() {
 
   const fetchAnalytics = async () => {
     try {
-      const res = await fetch("/api/admin/analytics");
+      const res = await adminFetch("/api/admin/analytics");
       if (res.ok) {
         const json = await res.json();
         setData(json);

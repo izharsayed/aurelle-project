@@ -36,6 +36,7 @@ import {
   MessageCircle,
 } from "lucide-react";
 import { toast } from "sonner";
+import { adminFetch } from "@/lib/admin-auth";
 import { getCourierTrackingUrl } from "@/lib/whatsapp-templates";
 
 interface CourierDispatchDialogProps {
@@ -88,7 +89,7 @@ export function CourierDispatchDialog({
   const handleGenerateAwb = async () => {
     setIsGenerating(true);
     try {
-      const res = await fetch("/api/admin/shipping/generate-awb", {
+      const res = await adminFetch("/api/admin/shipping/generate-awb", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -133,7 +134,7 @@ export function CourierDispatchDialog({
 
     setIsSavingManual(true);
     try {
-      const res = await fetch("/api/admin/shipping/manual-dispatch", {
+      const res = await adminFetch("/api/admin/shipping/manual-dispatch", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

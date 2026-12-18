@@ -3,10 +3,12 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
 import type { CustomerProfile, Order, SavedAddress } from "@/data/types";
+import { useStore } from "./store-context";
 import { toast } from "sonner";
 
 const AUTH_STORAGE_KEY = "zarika.customer.auth";
@@ -62,11 +64,14 @@ interface CustomerContextType {
 const CustomerContext = createContext<CustomerContextType | null>(null);
 
 export function CustomerProvider({ children }: { children: ReactNode }) {
+  const { wishlist, setWishlistIds } = useStore();
   const [customer, setCustomer] = useState<CustomerProfile | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [orders, setOrders] = useState<Order[]>([]);
   const [ordersLoading, setOrdersLoading] = useState(false);
+  const syncedCustomerIdRef = useRef<string | null>(null);
+  const lastSyncedWishlistJsonRef = useRef<string>("");
 
   // Initialize from localStorage on client mount
   useEffect(() => {
@@ -306,11 +311,61 @@ export function CustomerProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(() => {
     window.localStorage.removeItem(AUTH_STORAGE_KEY);
+    syncedCustomerIdRef.current = null;
+    lastSyncedWishlistJsonRef.current = "";
     setToken(null);
     setCustomer(null);
     setOrders([]);
     toast.success("Signed out of your Zarika Royal Account.");
   }, []);
+
+  // Two-way wishlist sync between local device and Firestore customer profile
+  useEffect(() => {
+    if (!token || !customer?.id) return;
+
+    // Initial merge when logging into a customer account
+    if (syncedCustomerIdRef.current !== customer.id) {
+      syncedCustomerIdRef.current = customer.id;
+      const serverList = Array.isArray(customer.wishlist) ? customer.wishlist : [];
+      const merged = Array.from(new Set([...serverList, ...wishlist]));
+      const mergedJson = JSON.stringify(merged);
+      lastSyncedWishlistJsonRef.current = mergedJson;
+
+      if (mergedJson !== JSON.stringify(wishlist)) {
+        setWishlistIds(merged);
+      }
+
+      if (mergedJson !== JSON.stringify(serverList)) {
+        fetch("/api/customer/me", {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ wishlist: merged }),
+        }).catch(() => {});
+      }
+      return;
+    }
+
+    // Subsequent changes pushed to Firestore (debounced)
+    const currentJson = JSON.stringify(wishlist);
+    if (currentJson === lastSyncedWishlistJsonRef.current) return;
+
+    const timer = window.setTimeout(() => {
+      lastSyncedWishlistJsonRef.current = currentJson;
+      fetch("/api/customer/me", {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ wishlist }),
+      }).catch(() => {});
+    }, 500);
+
+    return () => window.clearTimeout(timer);
+  }, [token, customer?.id, customer?.wishlist, wishlist, setWishlistIds]);
 
   return (
     <CustomerContext.Provider

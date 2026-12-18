@@ -1,11 +1,21 @@
 import { useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { Check, Minus, Plus, Share2, ShoppingBag, Truck } from "lucide-react";
+import { Check, MapPin, Minus, Plus, Ruler, Share2, ShoppingBag, Truck } from "lucide-react";
 import { WhatsAppButton } from "@/components/site/WhatsAppButton";
 import { WhatsAppIcon } from "@/components/checkout/WhatsAppOtpDialog";
 import { ProductBadge } from "./ProductBadge";
 import { Stars } from "@/components/site/Stars";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useStore } from "@/context/store-context";
 import type { Product } from "@/data/types";
 import { discountPercent, formatPrice } from "@/lib/format";
@@ -17,6 +27,43 @@ export function ProductInfo({ product }: { product: Product }) {
   const [color, setColor] = useState(product.colors[0]?.name ?? "Gold");
   const [quantity, setQuantity] = useState(1);
   const [shared, setShared] = useState(false);
+  const [pincode, setPincode] = useState("");
+  const [etaResult, setEtaResult] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const checkDeliveryEta = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = pincode.replace(/\D/g, "");
+    if (!/^[1-9][0-9]{5}$/.test(cleaned)) {
+      setEtaResult({ ok: false, text: "Please enter a valid 6-digit Indian pincode." });
+      return;
+    }
+    let windowText = "4–6 business days";
+    let zone = "Standard Insured Air";
+    if (cleaned.startsWith("302")) {
+      windowText = "1–2 business days";
+      zone = "Jaipur Atelier Express";
+    } else if (/^3[0-4]/.test(cleaned)) {
+      windowText = "2–3 business days";
+      zone = "Rajasthan Priority";
+    } else if (/^(11|12|20|38|40|41|50|56|60|70)/.test(cleaned)) {
+      windowText = "3–4 business days";
+      zone = "Metro Priority Air";
+    }
+    setEtaResult({
+      ok: true,
+      text: `Estimated delivery in ${windowText} (${zone}). Dispatched from Jaipur within 24–48 hrs.`,
+    });
+  };
+
+  const lowStock =
+    product.inStock &&
+    typeof product.stockQuantity === "number" &&
+    product.stockQuantity > 0 &&
+    product.stockQuantity <= 5;
+  const maxQty =
+    typeof product.stockQuantity === "number" && product.stockQuantity > 0
+      ? Math.min(10, product.stockQuantity)
+      : 10;
 
   const share = async () => {
     const url = typeof window !== "undefined" ? window.location.href : "";
@@ -126,7 +173,7 @@ export function ProductInfo({ product }: { product: Product }) {
             <button
               type="button"
               aria-label="Increase quantity"
-              onClick={() => setQuantity((q) => Math.min(10, q + 1))}
+              onClick={() => setQuantity((q) => Math.min(maxQty, q + 1))}
               className="flex size-10 cursor-pointer items-center justify-center text-muted-foreground hover:text-foreground"
             >
               <Plus aria-hidden className="size-3.5" strokeWidth={1.5} />
@@ -148,10 +195,82 @@ export function ProductInfo({ product }: { product: Product }) {
                 product.inStock ? "bg-whatsapp" : "bg-muted-foreground",
               )}
             />
-            {product.inStock ? "In stock — ready to dispatch" : "Currently out of stock"}
+            {product.inStock
+              ? lowStock
+                ? `Only ${product.stockQuantity} left in atelier`
+                : "In stock — ready to dispatch"
+              : "Currently out of stock"}
           </p>
         </div>
       </div>
+
+      {/* Size Guide Trigger */}
+      <Dialog>
+        <DialogTrigger asChild>
+          <button
+            type="button"
+            className="inline-flex w-fit cursor-pointer items-center gap-1.5 text-xs uppercase tracking-[0.16em] text-muted-foreground underline underline-offset-4 transition-colors hover:text-gold"
+          >
+            <Ruler className="size-3.5" />
+            <span>Size & Fit Guide</span>
+          </button>
+        </DialogTrigger>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="font-serif text-2xl font-normal">Jewelry Size Guide</DialogTitle>
+            <DialogDescription>
+              Reference measurements for Zarika rings, bangles, and necklaces.
+            </DialogDescription>
+          </DialogHeader>
+          <Tabs defaultValue={product.category === "bangles" ? "bangles" : product.category === "rings" ? "rings" : "necklaces"}>
+            <TabsList className="grid w-full grid-cols-3">
+              <TabsTrigger value="rings">Rings</TabsTrigger>
+              <TabsTrigger value="bangles">Bangles</TabsTrigger>
+              <TabsTrigger value="necklaces">Necklaces</TabsTrigger>
+            </TabsList>
+            <TabsContent value="rings" className="pt-3 text-xs">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-border text-muted-foreground uppercase">
+                    <th className="py-2">India Size</th>
+                    <th className="py-2">US Size</th>
+                    <th className="py-2">Inner Diameter</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border/60">
+                  <tr><td className="py-2">10</td><td>5.5</td><td>15.9 mm</td></tr>
+                  <tr><td className="py-2">12</td><td>6</td><td>16.5 mm</td></tr>
+                  <tr><td className="py-2">14</td><td>7</td><td>17.3 mm</td></tr>
+                  <tr><td className="py-2">16</td><td>7.5</td><td>17.8 mm</td></tr>
+                  <tr><td className="py-2">18</td><td>8.5</td><td>18.5 mm</td></tr>
+                </tbody>
+              </table>
+            </TabsContent>
+            <TabsContent value="bangles" className="pt-3 text-xs">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-border text-muted-foreground uppercase">
+                    <th className="py-2">Size</th>
+                    <th className="py-2">Inner Diameter</th>
+                    <th className="py-2">Circumference</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border/60">
+                  <tr><td className="py-2">2-2 (XS)</td><td>54.0 mm</td><td>17.0 cm</td></tr>
+                  <tr><td className="py-2">2-4 (S/M)</td><td>57.2 mm</td><td>18.0 cm</td></tr>
+                  <tr><td className="py-2">2-6 (M/L)</td><td>60.3 mm</td><td>19.0 cm</td></tr>
+                  <tr><td className="py-2">2-8 (XL)</td><td>63.5 mm</td><td>20.0 cm</td></tr>
+                </tbody>
+              </table>
+            </TabsContent>
+            <TabsContent value="necklaces" className="pt-3 text-xs space-y-2 text-muted-foreground">
+              <p><strong className="text-foreground">Choker (14–16"):</strong> Sits gracefully at the base of the neck (adjustable dori included).</p>
+              <p><strong className="text-foreground">Princess (17–19"):</strong> Falls cleanly along the collarbone — ideal for V-necks and sarees.</p>
+              <p><strong className="text-foreground">Rani Haar (22–28"):</strong> Layered bridal drop sitting over the bust for lehenga pairings.</p>
+            </TabsContent>
+          </Tabs>
+        </DialogContent>
+      </Dialog>
 
       <div className="flex flex-col gap-3">
         {/* Primary Checkout Actions */}
@@ -217,10 +336,43 @@ export function ProductInfo({ product }: { product: Product }) {
         />
       </div>
 
-      <p className="flex items-center gap-3 border-t border-border pt-6 text-xs text-muted-foreground">
-        <Truck aria-hidden className="size-4 text-gold" strokeWidth={1.25} />
-        Free insured shipping on orders above {formatPrice(2500)} · dispatched in 24–48 hours
-      </p>
+      {/* Delivery Pincode ETA Checker */}
+      <div className="border-t border-border pt-6 space-y-3">
+        <p className="flex items-center gap-2 text-xs text-muted-foreground">
+          <Truck aria-hidden className="size-4 text-gold" strokeWidth={1.25} />
+          Free insured shipping on orders above {formatPrice(2500)} · dispatched in 24–48 hours
+        </p>
+        <form onSubmit={checkDeliveryEta} className="flex gap-2 max-w-xs">
+          <div className="relative flex-1">
+            <MapPin className="absolute left-2.5 top-2.5 size-3.5 text-muted-foreground" />
+            <Input
+              type="text"
+              inputMode="numeric"
+              maxLength={6}
+              value={pincode}
+              onChange={(e) => {
+                setPincode(e.target.value.replace(/\D/g, "").slice(0, 6));
+                setEtaResult(null);
+              }}
+              placeholder="Enter 6-digit pincode"
+              className="h-9 pl-8 text-xs font-mono"
+            />
+          </div>
+          <Button type="submit" variant="outline" size="sm" className="h-9 text-xs uppercase tracking-wider">
+            Check
+          </Button>
+        </form>
+        {etaResult && (
+          <p
+            className={cn(
+              "text-xs",
+              etaResult.ok ? "text-emerald-600 dark:text-emerald-400" : "text-destructive",
+            )}
+          >
+            {etaResult.text}
+          </p>
+        )}
+      </div>
     </div>
   );
 }

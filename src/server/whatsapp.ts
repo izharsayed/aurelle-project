@@ -1,4 +1,5 @@
 import { getDb } from "./firebase";
+import { isWhatsAppSandboxAllowed } from "./auth";
 import type { CustomerDetails } from "@/data/types";
 
 // In-memory fallback for local development or fast lookups
@@ -196,7 +197,17 @@ export async function sendWhatsAppOtp(
     }
   }
 
-  // 3. Sandbox / Dev Mode (No API keys needed to test and develop)
+  // 3. Sandbox / Dev Mode (strictly gated when live provider or prod env is active)
+  const sandboxAllowed = isWhatsAppSandboxAllowed(env);
+  if (!sandboxAllowed) {
+    console.error(`❌ [WhatsApp OTP] Live delivery failed for +91${mobile} and sandbox mode is disabled.`);
+    return {
+      success: false,
+      message: "Unable to send WhatsApp verification code right now. Please try again shortly.",
+      sandbox: false,
+    };
+  }
+
   console.log(`🟢 [WhatsApp OTP Sandbox] Verification code for +91${mobile}: ${otp}`);
 
   return {
@@ -255,8 +266,9 @@ export async function verifyWhatsAppOtp(
     }
   }
 
-  // Check sandbox default code (123456) or active record
-  const isDefaultSandboxCode = cleanOtp === "123456";
+  // Allow default sandbox code (123456) ONLY when sandbox mode is enabled
+  const sandboxAllowed = isWhatsAppSandboxAllowed(env);
+  const isDefaultSandboxCode = sandboxAllowed && cleanOtp === "123456";
 
   if (!record && !isDefaultSandboxCode) {
     return {

@@ -39,6 +39,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { toast } from "sonner";
+import { adminFetch } from "@/lib/admin-auth";
 
 export type NotificationStage = "CONFIRMED" | "SHIPPED" | "DELIVERED";
 
@@ -124,7 +125,7 @@ export function WhatsAppNotificationDialog({
         dispatchedAt: new Date().toISOString(),
       };
 
-      const res = await fetch("/api/admin/orders/status", {
+      const res = await adminFetch("/api/admin/orders/status", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -148,7 +149,7 @@ export function WhatsAppNotificationDialog({
   const handleSendCloudApi = async () => {
     setSendingApi(true);
     try {
-      const res = await fetch("/api/admin/orders/send-whatsapp", {
+      const res = await adminFetch("/api/admin/orders/send-whatsapp", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

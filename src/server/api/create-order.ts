@@ -1,12 +1,15 @@
-import type { CustomerDetails, Order } from "@/data/types";
+import type { CustomerDetails, GiftOptions, Order } from "@/data/types";
 import { createCashfreeOrder } from "../cashfree";
 import { verifyCartAndCalculateTotals, type ClientCartItemInput } from "../catalog";
 import { getDb } from "../firebase";
+
+const GIFT_WRAP_FEE = 99;
 
 export interface CreateOrderRequestBody {
   customer: CustomerDetails;
   items: ClientCartItemInput[];
   couponCode?: string;
+  giftOptions?: GiftOptions;
 }
 
 function generateHumanOrderId(): string {
@@ -91,7 +94,18 @@ export async function handleCreateOrder(
     }
   }
 
-  const finalTotalAmount = Math.max(0, calculation.totalAmount - discountAmount);
+  const sanitizedGiftOptions: GiftOptions | undefined = body.giftOptions
+    ? {
+        giftWrap: Boolean(body.giftOptions.giftWrap),
+        giftMessage: body.giftOptions.giftMessage
+          ? String(body.giftOptions.giftMessage).trim().slice(0, 200)
+          : undefined,
+        hidePrice: Boolean(body.giftOptions.hidePrice),
+      }
+    : undefined;
+  const giftWrapAmount = sanitizedGiftOptions?.giftWrap ? GIFT_WRAP_FEE : 0;
+
+  const finalTotalAmount = Math.max(0, calculation.totalAmount - discountAmount + giftWrapAmount);
 
   // 4. Generate Human-Friendly Order ID
   const orderId = generateHumanOrderId();
@@ -112,6 +126,8 @@ export async function handleCreateOrder(
     discountAmount,
     couponCode: appliedCouponCode,
     shippingAmount: calculation.shippingAmount,
+    giftWrapAmount,
+    giftOptions: sanitizedGiftOptions,
     totalAmount: finalTotalAmount,
     currency: "INR",
     payment: {

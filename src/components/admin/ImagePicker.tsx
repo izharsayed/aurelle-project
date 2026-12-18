@@ -6,6 +6,7 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { img } from "@/data/images";
 import { toast } from "sonner";
+import { adminFetch } from "@/lib/admin-auth";
 import { compressImage, formatBytes, dataUrlToBlob } from "@/lib/image-compressor";
 
 interface ImagePickerProps {
@@ -60,7 +61,7 @@ export function ImagePicker({ images, onChange }: ImagePickerProps) {
           const formData = new FormData();
           formData.append("file", compressedBlob, file.name.replace(/\.[^.]+$/, ".jpg"));
 
-          const res = await fetch("/api/upload", {
+          const res = await adminFetch("/api/upload", {
             method: "POST",
             body: formData,
           });

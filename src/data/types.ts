@@ -29,6 +29,7 @@ export interface Product {
   newArrival: boolean;
   bestSeller: boolean;
   inStock: boolean;
+  stockQuantity?: number | undefined;
   tags: string[];
   occasions: OccasionSlug[];
   collection: string;
@@ -65,6 +66,26 @@ export interface Review {
   date: string;
   title: string;
   body: string;
+}
+
+export type ReviewStatus = "pending" | "approved" | "rejected";
+
+export interface ProductReview {
+  id: string;
+  productId: string;
+  productSlug: string;
+  productName: string;
+  reviewerName: string;
+  initials: string;
+  customerMobile?: string | undefined;
+  rating: number;
+  title: string;
+  body: string;
+  photos?: string[] | undefined;
+  verifiedBuyer: boolean;
+  status: ReviewStatus;
+  createdAt: string;
+  updatedAt?: string | undefined;
 }
 
 export interface FaqItem {
@@ -127,6 +148,7 @@ export interface CustomerProfile {
   verifiedVia?: "whatsapp" | "sms";
   addresses?: SavedAddress[];
   defaultAddressId?: string;
+  wishlist?: string[];
   dateOfBirth?: string;
   anniversary?: string;
   createdAt?: string;
@@ -179,6 +201,12 @@ export interface OrderPayment {
   paidAt?: string | undefined;
 }
 
+export interface GiftOptions {
+  giftWrap: boolean;
+  giftMessage?: string | undefined;
+  hidePrice?: boolean | undefined;
+}
+
 export interface Order {
   id: string; // Firestore document ID
   orderId: string; // Human-friendly order number e.g. ORD-2026-000001
@@ -189,6 +217,8 @@ export interface Order {
   discountAmount?: number | undefined;
   couponCode?: string | undefined;
   shippingAmount: number;
+  giftWrapAmount?: number | undefined;
+  giftOptions?: GiftOptions | undefined;
   totalAmount: number;
   currency: "INR";
   payment: OrderPayment;
@@ -197,6 +227,35 @@ export interface Order {
   notes?: string | undefined;
   createdAt: string; // ISO 8601 string
   updatedAt: string; // ISO 8601 string
+}
+
+export type ReturnRequestType = "RETURN" | "EXCHANGE";
+export type ReturnRequestStatus = "PENDING" | "APPROVED" | "REJECTED" | "COMPLETED";
+
+export interface ReturnRequest {
+  id: string;
+  orderId: string;
+  customerMobile: string;
+  customerName: string;
+  type: ReturnRequestType;
+  reason: string;
+  notes?: string | undefined;
+  status: ReturnRequestStatus;
+  adminNote?: string | undefined;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AbandonedCart {
+  id: string;
+  mobileNumber: string;
+  customerName?: string | undefined;
+  email?: string | undefined;
+  items: CartItem[];
+  subtotal: number;
+  recovered?: boolean | undefined;
+  updatedAt: string;
+  createdAt: string;
 }
 
 export interface ShippingDetails {

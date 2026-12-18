@@ -1,9 +1,9 @@
 import type { Order, OrderStatus } from "@/data/types";
 import { getDb } from "../firebase";
 
-export async function handleGetAdminOrders() {
+export async function handleGetAdminOrders(env?: any) {
   try {
-    const db = getDb();
+    const db = getDb(env);
     const ordersColl = db.collection("orders");
     const snapshot = await ordersColl.orderBy("createdAt", "desc").get();
 

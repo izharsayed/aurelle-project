@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Breadcrumbs } from "@/components/site/Breadcrumbs";
 import { SectionHeading } from "@/components/site/SectionHeading";
-import { ReviewCard } from "@/components/site/ReviewCards";
+import { ProductReviewsSection } from "@/components/shop/ProductReviewsSection";
 import { ProductGallery } from "@/components/shop/ProductGallery";
 import { ProductInfo } from "@/components/shop/ProductInfo";
 import { ProductGrid } from "@/components/shop/ProductGrid";
@@ -13,8 +13,7 @@ import {
 } from "@/components/ui/accordion";
 import { useStore } from "@/context/store-context";
 import { getCategory } from "@/data/categories";
-import { getProductBySlug, getRelatedProducts } from "@/data/products";
-import { productReviews } from "@/data/testimonials";
+import { getProductBySlug } from "@/data/products";
 
 export const Route = createFileRoute("/product/$slug")({
   loader: ({ params }) => {
@@ -95,8 +94,8 @@ function ProductPage() {
   const { products: storeProducts, catalogLoaded } = useStore();
 
   const product =
-    loaderProduct ||
     storeProducts.find((p) => p.slug === slug || p.id === slug) ||
+    loaderProduct ||
     getProductBySlug(slug);
 
   if (!product) {
@@ -133,7 +132,14 @@ function ProductPage() {
   }
 
   const category = getCategory(product.category);
-  const related = getRelatedProducts(product, 4);
+  const related = storeProducts
+    .filter((p) => p.id !== product.id)
+    .sort((a, b) => {
+      const score = (p: typeof a) =>
+        (p.category === product.category ? 2 : 0) + (p.collection === product.collection ? 1 : 0);
+      return score(b) - score(a);
+    })
+    .slice(0, 4);
 
   return (
     <div className="mx-auto max-w-[90rem] px-5 py-10 sm:px-8 sm:py-14">
@@ -191,16 +197,7 @@ function ProductPage() {
         </Accordion>
       </div>
 
-      <section aria-labelledby="reviews-heading" className="mt-20 max-w-3xl">
-        <h2 id="reviews-heading" className="display-xl text-2xl sm:text-3xl">
-          Customer Reviews
-        </h2>
-        <div className="mt-6">
-          {productReviews.map((review) => (
-            <ReviewCard key={review.id} review={review} />
-          ))}
-        </div>
-      </section>
+      <ProductReviewsSection product={product} />
 
       {related.length ? (
         <section aria-labelledby="related-heading" className="mt-24">

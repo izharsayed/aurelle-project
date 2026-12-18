@@ -2,12 +2,12 @@ import type { Order } from "@/data/types";
 import { getCashfreeOrder, getCashfreePayments } from "../cashfree";
 import { getDb } from "../firebase";
 
-export async function handleVerifyOrder(orderId: string) {
+export async function handleVerifyOrder(orderId: string, env?: any) {
   if (!orderId || typeof orderId !== "string") {
     return { status: 400, body: { error: "orderId is required" } };
   }
 
-  const db = getDb();
+  const db = getDb(env);
   const orderDocRef = db.collection("orders").doc(orderId);
   const orderSnap = await orderDocRef.get();
 
@@ -59,8 +59,14 @@ export async function handleVerifyOrder(orderId: string) {
 
       if (order.couponCode) {
         const { incrementCouponUsage } = await import("../coupons");
-        incrementCouponUsage(order.couponCode).catch(() => {});
+        incrementCouponUsage(order.couponCode, env).catch(() => {});
       }
+
+      // Decrement numeric stockQuantity and mark abandoned cart recovered
+      const { decrementStockForOrder } = await import("../catalog");
+      decrementStockForOrder(order.items, env).catch(() => {});
+      const { markCartRecovered } = await import("../abandoned-carts");
+      markCartRecovered(order.customer.mobileNumber, env).catch(() => {});
 
       return {
         status: 200,

@@ -85,7 +85,7 @@ export function Header() {
           compact ? "py-2.5 sm:py-3" : "py-4 sm:py-5",
         )}
       >
-        <div className="grid grid-cols-3 items-center">
+        <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-4">
           {/* LEFT COLUMN: Desktop Primary Navigation / Mobile Menu Trigger */}
           <div className="flex items-center">
             {/* Mobile Controls */}
@@ -107,7 +107,7 @@ export function Header() {
 
             {/* Desktop Navigation Links */}
             <nav aria-label="Main" className="hidden lg:block">
-              <ul className="flex items-center gap-7">
+              <ul className="flex items-center gap-5 xl:gap-7">
                 {navLinks.map((link) => {
                   const isActive =
                     link.to === "/"
@@ -125,7 +125,7 @@ export function Header() {
                         <Link
                           to={link.to}
                           className={cn(
-                            "group inline-flex items-center gap-1 py-2 text-[0.72rem] tracking-[0.22em] uppercase font-medium transition-colors hover:text-gold",
+                            "group inline-flex items-center gap-1 whitespace-nowrap py-2 text-[0.72rem] tracking-[0.2em] xl:tracking-[0.22em] uppercase font-medium transition-colors hover:text-gold",
                             isActive ? "text-foreground font-semibold" : "text-muted-foreground",
                           )}
                         >
@@ -151,7 +151,7 @@ export function Header() {
                       <Link
                         to={link.to}
                         className={cn(
-                          "relative py-2 text-[0.72rem] tracking-[0.22em] uppercase font-medium transition-colors hover:text-gold",
+                          "relative inline-block whitespace-nowrap py-2 text-[0.72rem] tracking-[0.2em] xl:tracking-[0.22em] uppercase font-medium transition-colors hover:text-gold",
                           isActive ? "text-foreground font-semibold" : "text-muted-foreground",
                         )}
                       >

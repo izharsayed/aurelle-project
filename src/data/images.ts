@@ -52,3 +52,42 @@ export const img = {
 } as const;
 
 export type ImageKey = keyof typeof img;
+
+const ASSET_BASE_MAP: Record<string, string> = {
+  hero,
+  editorial,
+  "cat-earrings": catEarrings,
+  "cat-necklaces": catNecklaces,
+  "cat-bracelets": catBracelets,
+  "cat-bangles": catBangles,
+  "cat-rings": catRings,
+  "cat-sets": catSets,
+  "p-pearl-studs": pPearlStuds,
+  "p-hoops": pHoops,
+  "p-choker": pChoker,
+  "p-layered": pLayered,
+  "p-cuff": pCuff,
+  "p-kundan-bangles": pKundanBangles,
+  "p-statement-ring": pStatementRing,
+  "p-bridal-set": pBridalSet,
+  "oc-wedding": ocWedding,
+  "oc-festive": ocFestive,
+  "oc-party": ocParty,
+  "oc-everyday": ocEveryday,
+  "oc-gifting": ocGifting,
+};
+
+/**
+ * Remaps previously hashed production `/assets/<name>-<hash>.jpg` URLs stored
+ * in Firestore to the active Vite dev/build asset URLs while leaving external,
+ * R2/Supabase, and data URLs untouched.
+ */
+export function resolveAssetUrl(url: string): string {
+  if (!url || typeof url !== "string") return url;
+  const match = url.match(/^\/assets\/([a-z0-9-]+)-[A-Za-z0-9_-]{6,}\.(?:jpe?g|png|webp)$/i);
+  if (match && match[1]) {
+    const resolved = ASSET_BASE_MAP[match[1]];
+    if (resolved) return resolved;
+  }
+  return url;
+}

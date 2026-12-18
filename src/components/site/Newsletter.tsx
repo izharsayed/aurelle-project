@@ -1,13 +1,58 @@
 import { useState } from "react";
-import { Check } from "lucide-react";
+import { Check, Copy, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Reveal } from "./Reveal";
+import { toast } from "sonner";
 
-/** UI only — no email service is connected. */
 export function Newsletter() {
   const [email, setEmail] = useState("");
-  const [done, setDone] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const [voucherCode, setVoucherCode] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!email.trim()) return;
+    setSubmitting(true);
+    setError(null);
+    setMessage(null);
+
+    try {
+      const res = await fetch("/api/newsletter/subscribe", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: email.trim(), source: "footer_form" }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setMessage(data.message || "Thank you — you're on the list.");
+        setVoucherCode(data.voucherCode || null);
+        setEmail("");
+        toast.success(data.alreadySubscribed ? "Already subscribed!" : "Welcome to Zarika!");
+      } else {
+        setError(data.message || data.error || "Unable to subscribe right now.");
+      }
+    } catch {
+      setError("Network error. Please try again.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleCopyCode = async () => {
+    if (!voucherCode) return;
+    try {
+      await navigator.clipboard.writeText(voucherCode);
+      setCopied(true);
+      toast.success(`Copied "${voucherCode}"`);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      /* ignore */
+    }
+  };
 
   return (
     <section aria-labelledby="newsletter-title" className="bg-ink text-ink-foreground">
@@ -18,17 +63,12 @@ export function Newsletter() {
             Stay In The Loop
           </h2>
           <p className="mx-auto mt-4 max-w-md text-sm leading-relaxed text-ink-foreground/70">
-            Be the first to discover new collections and exclusive offers.
+            Be the first to discover new Jaipur collections, private launches, and receive ₹100 off your first order.
           </p>
 
           <form
             className="mx-auto mt-10 flex max-w-md flex-col gap-3 sm:flex-row"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (!email) return;
-              setDone(true);
-              setEmail("");
-            }}
+            onSubmit={handleSubmit}
           >
             <label htmlFor="newsletter-email" className="sr-only">
               Email address
@@ -37,26 +77,44 @@ export function Newsletter() {
               id="newsletter-email"
               type="email"
               required
+              disabled={submitting}
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                if (error) setError(null);
+              }}
               placeholder="your@email.com"
               className="h-12 rounded-none border-ink-foreground/25 bg-transparent text-ink-foreground placeholder:text-ink-foreground/40"
             />
-            <Button type="submit" variant="gold" size="brand" className="sm:w-auto">
-              Subscribe
+            <Button type="submit" variant="gold" size="brand" disabled={submitting} className="sm:w-auto">
+              {submitting ? <Loader2 className="size-4 animate-spin" /> : "Subscribe"}
             </Button>
           </form>
 
-          <p
+          <div
             aria-live="polite"
-            className="mt-4 flex min-h-5 items-center justify-center gap-2 text-xs text-gold-light"
+            className="mt-5 flex min-h-6 flex-col items-center justify-center gap-2 text-xs"
           >
-            {done ? (
-              <>
-                <Check aria-hidden className="size-3.5" /> Thank you — you're on the list.
-              </>
+            {error ? <p className="text-red-300">{error}</p> : null}
+            {message ? (
+              <div className="flex flex-col items-center gap-2 text-gold-light">
+                <p className="flex items-center gap-2">
+                  <Check aria-hidden className="size-3.5 shrink-0" />
+                  <span>{message}</span>
+                </p>
+                {voucherCode ? (
+                  <button
+                    type="button"
+                    onClick={handleCopyCode}
+                    className="inline-flex cursor-pointer items-center gap-2 rounded-sm border border-gold/40 bg-gold/10 px-3 py-1.5 font-mono text-xs font-semibold tracking-widest text-gold-light transition-colors hover:bg-gold/20"
+                  >
+                    <span>{voucherCode}</span>
+                    {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+                  </button>
+                ) : null}
+              </div>
             ) : null}
-          </p>
+          </div>
         </Reveal>
       </div>
     </section>

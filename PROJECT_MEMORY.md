@@ -425,7 +425,32 @@ aurelle-project/
 
 ---
 
-## 15. How To Prompt Any Future AI Agent
+## 15. Security Hardening, Storefront Polish & Growth Suite
+
+- **Security & Auth Hardening ([`src/server/auth.ts`](file:///d:/PROJECTS/aurelle-project/src/server/auth.ts), [`src/lib/admin-auth.ts`](file:///d:/PROJECTS/aurelle-project/src/lib/admin-auth.ts))**:
+  - All `/api/admin/*`, `POST/DELETE /api/catalog/products`, `POST /api/upload`, and `/api/debug/env` endpoints require server-verified HMAC-SHA256 admin JWT sessions (cookie + Bearer fallback).
+  - Removed hardcoded `TOKEN_SECRET` from [`src/server/customer.ts`](file:///d:/PROJECTS/aurelle-project/src/server/customer.ts); reads `JWT_SECRET` (or derives from `FIREBASE_PRIVATE_KEY` in production, ephemeral CSPRNG in dev).
+  - Gated the `123456` WhatsApp OTP bypass in [`src/server/whatsapp.ts`](file:///d:/PROJECTS/aurelle-project/src/server/whatsapp.ts) strictly to sandbox mode.
+  - Replaced wildcard CORS `*` with strict origin checking and fixed missing `DELETE /api/admin/coupons/:code` route.
+  - Replaced client-side `localStorage` Admin PIN with server-verified hashed PIN (`settings/admin` in Firestore, `ADMIN_PIN` env override, dev-only `"1234"` fallback).
+- **Header Nav, Dynamic Config & Asset Resolver**:
+  - Fixed header nav wrapping at `1280px` using `grid-cols-[1fr_auto_1fr]` and `whitespace-nowrap`.
+  - Synced store WhatsApp concierge number to Firestore (`settings/store`) via `/api/settings/public` & `/api/admin/settings`.
+  - Added `resolveAssetUrl` in [`src/data/images.ts`](file:///d:/PROJECTS/aurelle-project/src/data/images.ts) to remap hashed production `/assets/*.jpg` Firestore URLs to active Vite dev/build imports.
+- **Newsletter, Real Reviews, Wishlist Sync & Returns**:
+  - Firestore newsletter signup (`newsletter_subscribers`) with `WELCOME100` voucher display and Admin CSV manager ([`src/server/newsletter.ts`](file:///d:/PROJECTS/aurelle-project/src/server/newsletter.ts), [`src/components/admin/NewsletterManager.tsx`](file:///d:/PROJECTS/aurelle-project/src/components/admin/NewsletterManager.tsx)).
+  - Firestore product reviews with star breakdowns, up to 3 compressed photos, automatic Verified Buyer badges, and Admin moderation queue ([`src/server/reviews.ts`](file:///d:/PROJECTS/aurelle-project/src/server/reviews.ts), [`src/components/shop/ProductReviewsSection.tsx`](file:///d:/PROJECTS/aurelle-project/src/components/shop/ProductReviewsSection.tsx), [`src/components/admin/ReviewsManager.tsx`](file:///d:/PROJECTS/aurelle-project/src/components/admin/ReviewsManager.tsx)).
+  - Two-way customer wishlist sync to Firestore + shareable `/wishlist?items=...` gift links.
+  - Return/exchange request flow inside `/account` with Admin approval queue ([`src/server/returns.ts`](file:///d:/PROJECTS/aurelle-project/src/server/returns.ts), [`src/components/admin/ReturnsManager.tsx`](file:///d:/PROJECTS/aurelle-project/src/components/admin/ReturnsManager.tsx)).
+- **Conversion, Inventory, CRM & SEO**:
+  - Cart drawer "Complete The Look" upsells, product-page pincode ETA checker & Size Guide dialog, authoritative `₹99` Royal Gift Wrap + card message + hide-price gift receipt packing slip.
+  - Optional numeric `stockQuantity` tracking with low-stock urgency badges and automatic decrement on paid orders.
+  - Abandoned checkout capture (`/api/checkout/abandon`), Admin CRM & 1-click WhatsApp recovery ([`src/server/abandoned-carts.ts`](file:///d:/PROJECTS/aurelle-project/src/server/abandoned-carts.ts), [`src/components/admin/CustomersManager.tsx`](file:///d:/PROJECTS/aurelle-project/src/components/admin/CustomersManager.tsx)).
+  - Dynamic `/sitemap.xml` and `/robots.txt` ([`src/server/seo.ts`](file:///d:/PROJECTS/aurelle-project/src/server/seo.ts)).
+
+---
+
+## 16. How To Prompt Any Future AI Agent
 
 When giving this project to another AI agent, you can simply paste this prompt:
 

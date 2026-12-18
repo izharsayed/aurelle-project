@@ -2,8 +2,10 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import type { ReactNode } from "react";
 import type { CartItem, InquiryRecord, Product } from "@/data/types";
 import { products as defaultProducts } from "@/data/products";
+import { resolveAssetUrl } from "@/data/images";
 import { buildOrderMessage, buildWhatsAppUrl, type OrderIntent } from "@/lib/whatsapp";
 import { toast } from "sonner";
+import { adminFetch } from "@/lib/admin-auth";
 
 const WISHLIST_KEY = "aurelle.wishlist";
 const CART_KEY = "aurelle.cart";
@@ -29,6 +31,7 @@ interface StoreValue {
   isWishlisted: (id: string) => boolean;
   toggleWishlist: (product: Product) => void;
   removeFromWishlist: (id: string) => void;
+  setWishlistIds: (ids: string[]) => void;
   clearWishlist: () => void;
 
   // Search & Modals
@@ -91,14 +94,21 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const savedCart = window.localStorage.getItem(CART_KEY);
       if (savedCart) {
         const parsed = JSON.parse(savedCart) as CartItem[];
-        if (Array.isArray(parsed)) setCart(parsed);
+        if (Array.isArray(parsed)) {
+          setCart(parsed.map((item) => ({ ...item, image: resolveAssetUrl(item.image) })));
+        }
       }
 
       const savedCatalog = window.localStorage.getItem(CATALOG_KEY);
       if (savedCatalog) {
         const parsed = JSON.parse(savedCatalog) as Product[];
         if (Array.isArray(parsed) && parsed.length > 0) {
-          setProducts(parsed);
+          setProducts(
+            parsed.map((p) => ({
+              ...p,
+              images: Array.isArray(p.images) ? p.images.map(resolveAssetUrl) : [],
+            })),
+          );
         }
       }
 
@@ -107,13 +117,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         .then((res) => (res.ok ? res.json() : null))
         .then((data) => {
           if (data && Array.isArray(data.products) && data.products.length > 0) {
+            const normalizedProducts: Product[] = data.products.map((p: Product) => ({
+              ...p,
+              images: Array.isArray(p.images) ? p.images.map(resolveAssetUrl) : [],
+            }));
             setProducts((prev) => {
-              const serverIds = new Set(data.products.map((p: Product) => p.id));
+              const serverIds = new Set(normalizedProducts.map((p) => p.id));
               // Preserve any custom products added locally that the server hasn't returned yet
               const localCustoms = prev.filter(
                 (p) => !serverIds.has(p.id) && p.id.startsWith("p-custom-"),
               );
-              const merged = [...localCustoms, ...data.products];
+              const merged = [...localCustoms, ...normalizedProducts];
               try {
                 window.localStorage.setItem(CATALOG_KEY, JSON.stringify(merged));
               } catch {
@@ -139,6 +153,23 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (savedWa) {
         setWhatsappNumberState(savedWa);
       }
+
+      fetch("/api/settings/public")
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (data && typeof data.whatsappNumber === "string" && data.whatsappNumber.trim()) {
+            const num = data.whatsappNumber.trim();
+            setWhatsappNumberState(num);
+            try {
+              window.localStorage.setItem(WHATSAPP_KEY, num);
+            } catch {
+              /* ignore */
+            }
+          }
+        })
+        .catch(() => {
+          /* ignore */
+        });
 
       const savedTheme = window.localStorage.getItem(THEME_KEY) as "light" | "dark" | null;
       if (savedTheme) {
@@ -315,7 +346,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     });
 
     if (updatedProduct) {
-      fetch("/api/catalog/products", {
+      adminFetch("/api/catalog/products", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(updatedProduct),
@@ -340,7 +371,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       return next;
     });
 
-    fetch("/api/catalog/products", {
+    adminFetch("/api/catalog/products", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(newProd),
@@ -369,7 +400,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       return next;
     });
 
-    fetch(`/api/catalog/products?id=${encodeURIComponent(id)}`, {
+    adminFetch(`/api/catalog/products?id=${encodeURIComponent(id)}`, {
       method: "DELETE",
     })
       .then((res) => {
@@ -456,12 +487,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [saveInquiries]);
 
   const setWhatsappNumber = useCallback((num: string) => {
-    setWhatsappNumberState(num);
+    const cleaned = num.replace(/[^0-9]/g, "");
+    setWhatsappNumberState(cleaned);
     try {
-      window.localStorage.setItem(WHATSAPP_KEY, num);
+      window.localStorage.setItem(WHATSAPP_KEY, cleaned);
     } catch {
       /* ignore */
     }
+    adminFetch("/api/admin/settings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ whatsappNumber: cleaned }),
+    }).catch((err) => console.warn("⚠️ [Store] Settings sync failed:", err));
   }, []);
 
   const setTheme = useCallback((nextTheme: "light" | "dark") => {
@@ -495,6 +532,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
+  const setWishlistIds = useCallback((ids: string[]) => {
+    const unique = Array.from(new Set(ids.filter((id) => typeof id === "string")));
+    setWishlist(unique);
+  }, []);
+
   const value = useMemo<StoreValue>(
     () => ({
       // Cart
@@ -513,6 +555,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       isWishlisted: (id) => wishlist.includes(id),
       toggleWishlist,
       removeFromWishlist,
+      setWishlistIds,
       clearWishlist,
       searchOpen,
       setSearchOpen,
@@ -549,6 +592,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       wishlist,
       toggleWishlist,
       removeFromWishlist,
+      setWishlistIds,
       clearWishlist,
       searchOpen,
       quickView,

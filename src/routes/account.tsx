@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { useCustomer } from "@/context/customer-context";
 import { useStore } from "@/context/store-context";
+import { DEFAULT_WHATSAPP_NUMBER } from "@/lib/whatsapp";
 import { formatPrice } from "@/lib/format";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -59,6 +60,7 @@ function AccountPage() {
   const navigate = useNavigate();
   const {
     customer,
+    token,
     isLoggedIn,
     isLoading,
     orders,
@@ -70,7 +72,48 @@ function AccountPage() {
     logout,
   } = useCustomer();
 
-  const { wishlist, products, addToCart } = useStore();
+  // Return / Exchange Request Modal State
+  const [returnOrder, setReturnOrder] = useState<Order | null>(null);
+  const [returnType, setReturnType] = useState<"RETURN" | "EXCHANGE">("EXCHANGE");
+  const [returnReason, setReturnReason] = useState("Size / fit issue");
+  const [returnNotes, setReturnNotes] = useState("");
+  const [submittingReturn, setSubmittingReturn] = useState(false);
+
+  const handleSubmitReturn = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!returnOrder || !token) return;
+    setSubmittingReturn(true);
+    try {
+      const res = await fetch("/api/customer/returns", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          orderId: returnOrder.orderId,
+          type: returnType,
+          reason: returnReason,
+          notes: returnNotes.trim() || undefined,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        toast.success(data.message);
+        setReturnOrder(null);
+        setReturnNotes("");
+      } else {
+        toast.error(data.message || data.error || "Unable to submit request.");
+      }
+    } catch {
+      toast.error("Network error submitting request.");
+    } finally {
+      setSubmittingReturn(false);
+    }
+  };
+
+  const { wishlist, products, addToCart, whatsappNumber } = useStore();
+  const conciergePhone = (whatsappNumber || DEFAULT_WHATSAPP_NUMBER).replace(/[^0-9]/g, "");
 
   const [activeTab, setActiveTab] = useState<"orders" | "profile" | "addresses" | "wishlist">(
     "orders",
@@ -586,7 +629,7 @@ function AccountPage() {
 
                       {/* Action Links */}
                       <div className="pt-2 flex flex-wrap items-center justify-between gap-3 border-t border-border/60">
-                        <div className="flex items-center gap-3">
+                        <div className="flex flex-wrap items-center gap-4">
                           <Link
                             to="/order/$orderId"
                             params={{ orderId: order.orderId }}
@@ -595,11 +638,28 @@ function AccountPage() {
                             <span>View Full Invoice & Slip</span>
                             <ArrowRight className="size-3" />
                           </Link>
+                          {(order.status === "PAID" ||
+                            order.status === "PROCESSING" ||
+                            order.status === "SHIPPED" ||
+                            order.status === "DELIVERED") && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setReturnOrder(order);
+                                setReturnType("EXCHANGE");
+                                setReturnReason("Size / fit issue");
+                                setReturnNotes("");
+                              }}
+                              className="text-xs text-muted-foreground hover:text-foreground underline underline-offset-2 cursor-pointer"
+                            >
+                              Request Return / Exchange
+                            </button>
+                          )}
                         </div>
 
                         {/* Order WhatsApp Concierge */}
                         <a
-                          href={`https://wa.me/919876543210?text=${encodeURIComponent(
+                          href={`https://wa.me/${conciergePhone}?text=${encodeURIComponent(
                             `Hello Zarika Concierge, I have an inquiry regarding my order #${order.orderId}.`,
                           )}`}
                           target="_blank"
@@ -1073,6 +1133,97 @@ function AccountPage() {
                   className="px-5 py-2 text-xs font-medium uppercase tracking-wider rounded-md bg-ink text-ink-foreground hover:bg-gold hover:text-white transition-colors cursor-pointer"
                 >
                   {isSavingAddress ? "Saving..." : "Save Address"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: RETURN / EXCHANGE REQUEST */}
+      {returnOrder && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="w-full max-w-md bg-card border border-border rounded-xl p-6 shadow-xl space-y-5">
+            <div className="flex items-center justify-between pb-3 border-b border-border">
+              <div>
+                <h3 className="font-serif text-xl text-foreground font-normal">
+                  Return or Exchange
+                </h3>
+                <p className="text-[0.7rem] font-mono text-muted-foreground">{returnOrder.orderId}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setReturnOrder(null)}
+                className="text-muted-foreground hover:text-foreground text-sm cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmitReturn} className="space-y-4">
+              <div className="grid grid-cols-2 gap-2">
+                {(["EXCHANGE", "RETURN"] as const).map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    onClick={() => setReturnType(t)}
+                    className={cn(
+                      "py-2 text-xs font-medium uppercase tracking-wider rounded-md border cursor-pointer transition-colors",
+                      returnType === t
+                        ? "border-gold bg-gold/15 text-gold font-semibold"
+                        : "border-input text-muted-foreground hover:border-gold/50",
+                    )}
+                  >
+                    {t}
+                  </button>
+                ))}
+              </div>
+
+              <div className="space-y-1">
+                <label className="block text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                  Reason *
+                </label>
+                <select
+                  value={returnReason}
+                  onChange={(e) => setReturnReason(e.target.value)}
+                  className="w-full px-3 py-2 text-xs rounded-md border border-input bg-background text-foreground focus:border-gold focus:outline-hidden"
+                >
+                  <option value="Size / fit issue">Size / fit issue</option>
+                  <option value="Received damaged piece">Received damaged piece</option>
+                  <option value="Wrong item received">Wrong item received</option>
+                  <option value="Changed my mind">Changed my mind</option>
+                  <option value="Other">Other</option>
+                </select>
+              </div>
+
+              <div className="space-y-1">
+                <label className="block text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                  Additional Details (Optional)
+                </label>
+                <textarea
+                  rows={3}
+                  maxLength={600}
+                  value={returnNotes}
+                  onChange={(e) => setReturnNotes(e.target.value)}
+                  placeholder="Share any details so our Jaipur concierge can assist swiftly..."
+                  className="w-full px-3 py-2 text-xs rounded-md border border-input bg-background text-foreground focus:border-gold focus:outline-hidden resize-none"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
+                <button
+                  type="button"
+                  onClick={() => setReturnOrder(null)}
+                  className="px-4 py-2 text-xs rounded-md border border-border text-muted-foreground hover:bg-muted cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={submittingReturn}
+                  className="px-5 py-2 text-xs font-medium uppercase tracking-wider rounded-md bg-ink text-ink-foreground hover:bg-gold hover:text-white transition-colors cursor-pointer"
+                >
+                  {submittingReturn ? "Submitting..." : "Submit Request"}
                 </button>
               </div>
             </form>
